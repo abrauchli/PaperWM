@@ -525,6 +525,31 @@ export class Space extends Array {
         };
     }
 
+    /**
+     * Returns the space's only tiled window if it spans the full width of the
+     * work area (eg. maximized width). Such a window fills the whole work area:
+     * no margins or gaps around it.
+     * @param {Object} workArea the work area width is measured against
+     * @returns {Meta.Window|null}
+     */
+    fillingWindow(workArea) {
+        if (this.length !== 1 || this[0].length !== 1)
+            return null;
+
+        const mw = this[0][0];
+        if (!mw.get_compositor_private() || mw.fullscreen || isMaximized(mw))
+            return null;
+
+        // Don't fight an interactive resize or a drag-and-drop
+        if (inGrab && (!inGrab.window || inGrab.dnd))
+            return null;
+
+        const width = mw._fullscreen_frame?.tiledWidth ?? mw.get_frame_rect().width;
+        const fullWidth = workArea.width - 2 * Settings.prefs.horizontal_margin -
+            Settings.prefs.window_gap;
+        return width >= fullWidth - sizeSlack ? mw : null;
+    }
+
     layoutGrabColumn(column, x, y0, targetWidth, availableHeight, time, grabWindow) {
         let space = this;
         let needRelayout = false;
@@ -558,7 +583,7 @@ export class Space extends Array {
         return [targetWidth, needRelayout];
     }
 
-    layoutColumnSimple(windows, x, y0, targetWidth, targetHeights, time) {
+    layoutColumnSimple(windows, x, y0, targetWidth, targetHeights, time, fill = false) {
         let space = this;
         let y = y0;
 
@@ -573,7 +598,7 @@ export class Space extends Array {
 
             let resizable = !mw.fullscreen && !isMaximized(mw);
 
-            if (mw.preferredWidth) {
+            if (mw.preferredWidth && !fill) {
                 let prop = mw.preferredWidth;
                 if (prop.value <= 0) {
                     console.warn("invalid preferredWidth value");
@@ -711,6 +736,19 @@ export class Space extends Array {
         let y0 = workArea.y;
         let fixPointAttempCount = 0;
 
+        // A lone full-width window takes the whole work area, without margins
+        const fillWindow = this.fillingWindow(workArea);
+        const fillChanged = this.getWindows().filter(w => {
+            const fills = w === fillWindow;
+            const changed = !!w._fillsWorkArea !== fills;
+            w._fillsWorkArea = fills;
+            return changed;
+        });
+        if (fillWindow) {
+            y0 -= Settings.prefs.vertical_margin;
+            availableHeight += Settings.prefs.vertical_margin + Settings.prefs.vertical_margin_bottom;
+        }
+
         for (let i = 0; i < this.length; i++) {
             let column = this[i];
             // Actorless windows are trouble. Layout could conceivable run while a window is dying or being born.
@@ -735,8 +773,12 @@ export class Space extends Array {
                 }));
             }
 
-            // enforce minimum
-            targetWidth = Math.min(targetWidth, workArea.width - 2 * Settings.prefs.minimum_margin);
+            if (column.includes(fillWindow)) {
+                targetWidth = workArea.width;
+            } else {
+                // enforce minimum
+                targetWidth = Math.min(targetWidth, workArea.width - 2 * Settings.prefs.minimum_margin);
+            }
 
             let resultingWidth, relayout;
             let allocator = allocators && allocators[i];
@@ -748,7 +790,8 @@ export class Space extends Array {
                 allocator = allocator || allocateDefault;
                 let targetHeights = allocator(column, availableHeight, selectedInColumn);
                 [resultingWidth, relayout] =
-                    this.layoutColumnSimple(column, x, y0, targetWidth, targetHeights, time);
+                    this.layoutColumnSimple(column, x, y0, targetWidth, targetHeights, time,
+                        column.includes(fillWindow));
             }
 
             if (relayout) {
@@ -804,6 +847,13 @@ export class Space extends Array {
         }
 
         callback && callback();
+
+        // align a work area filling window flush with the work area's left edge
+        if (fillWindow) {
+            move_to(this, fillWindow, { x: workArea.x, animate });
+        }
+        // the selection border protrudes only into margins (see allocateClone)
+        fillChanged.forEach(w => allocateClone(w));
 
         // save the last size frame (for use in restoring)
         this.getWindows().forEach(w => {
@@ -984,6 +1034,10 @@ export class Space extends Array {
             return this.removeFloating(metaWindow);
 
         this.signals.disconnect(metaWindow);
+        if (metaWindow._fillsWorkArea) {
+            delete metaWindow._fillsWorkArea;
+            allocateClone(metaWindow);
+        }
 
         if (this.selectedWindow === metaWindow) {
             // Select a new window using the stack ordering;
@@ -3727,8 +3781,9 @@ export function allocateClone(metaWindow) {
 
     if (metaWindow.clone.first_child.name === 'selection') {
         let selection = metaWindow.clone.first_child;
-        let vMax = metaWindow.maximized_vertically;
-        let hMax = metaWindow.maximized_horizontally;
+        // a window filling the work area has no margins to protrude into
+        let vMax = metaWindow.maximized_vertically || metaWindow._fillsWorkArea;
+        let hMax = metaWindow.maximized_horizontally || metaWindow._fillsWorkArea;
 
         // Protrude into the available space on each axis independently, so
         // a zero vertical margin doesn't also hide the side borders.
@@ -3774,6 +3829,7 @@ export function removePaperWMFlags(w) {
     delete w._fullscreen_lock;
     delete w._fullscreen_above;
     delete w._last_layout_frame;
+    delete w._fillsWorkArea;
 }
 
 export function addPositionHandler(metaWindow) {
