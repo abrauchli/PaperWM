@@ -141,6 +141,39 @@ export function enableOverride(obj, name) {
 }
 
 /**
+ * Undo the `stick()` done before closing a window from the overview if the
+ * window survives the close request (e.g. the app shows a confirmation dialog,
+ * the user cancels it, or the app ignores the request).  Otherwise the window
+ * stays on all workspaces outside of PaperWM's tiling, stacked behind the tiled
+ * windows and unreachable.
+ * @param {Meta.Window} metaWindow
+ * @param {boolean} wasTiled whether the window was tiled before being stuck
+ */
+function unstickIfNotClosed(metaWindow, wasTiled) {
+    // Minimize-on-close apps (#608) end up in the scratch layer: the stuck
+    // window is no longer tiled when minimizeHandler runs, so record here that
+    // it returns to the tiling when unminimized (possibly before the overview
+    // hides, e.g. when activated from it).
+    if (wasTiled)
+        metaWindow._tiled_on_minimize = true;
+
+    let unmanagedId, hiddenId;
+    const cleanup = () => {
+        signals.disconnect(metaWindow, unmanagedId);
+        signals.disconnect(Main.overview, hiddenId);
+    };
+    unmanagedId = signals.connect(metaWindow, 'unmanaged', cleanup);
+    hiddenId = signals.connect(Main.overview, 'hidden', () => {
+        cleanup();
+        if (Scratch.isScratchWindow(metaWindow))
+            return;
+        delete metaWindow._tiled_on_minimize;
+        if (metaWindow.is_on_all_workspaces())
+            metaWindow.unstick();
+    });
+}
+
+/**
  * Sets up PaperWM overrides (needed for operations).  These overrides are registered and restored
  * on PaperWM disable.
  */
@@ -387,7 +420,11 @@ export function setupOverrides() {
 
         // Delete all windows, starting from the bottom-most (most-modal) one
         for (const window of windows.reverse()) {
-            window.stick();
+            if (!window.is_on_all_workspaces()) {
+                const wasTiled = Tiling.isTiled(window);
+                window.stick();
+                unstickIfNotClosed(window, wasTiled);
+            }
             window.delete(global.get_current_time());
         }
 
