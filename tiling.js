@@ -926,7 +926,9 @@ export class Space extends Array {
          * always positioned correctly (synced with clone position).
          */
         this.signals.connect(metaWindow, 'position-changed', w => {
-            if (inGrab)
+            // Fullscreen windows sit at their monitor's origin, not at their
+            // clone's position: don't fight their geometry.
+            if (inGrab || w.fullscreen)
                 return;
 
             let f = w.get_frame_rect();
@@ -3339,7 +3341,19 @@ export const Spaces = class Spaces extends Map {
     }
 
     spaceOfWindow(meta_window) {
-        return this.get(meta_window.get_workspace());
+        const space = this.get(meta_window.get_workspace());
+        if (space && (space.indexOf(meta_window) !== -1 ||
+            space._floating?.includes(meta_window)))
+            return space;
+
+        // Prefer the space actually tiling the window, should it disagree
+        // with the window's workspace: otherwise its resizes, fullscreen and
+        // selection are handled against a layout it isn't in.
+        for (const s of this.values()) {
+            if (s.indexOf(meta_window) !== -1)
+                return s;
+        }
+        return space;
     }
 
     /**
@@ -3601,6 +3615,11 @@ export function registerWindow(metaWindow) {
     signals.connect(metaWindow, 'notify::fullscreen', () => {
         // if window is in a column, expel it
         barf(metaWindow, metaWindow);
+
+        // The clip applied by moveDone is relative to the old frame: it would
+        // crop the window until the next moveDone (e.g. a fullscreened window
+        // cut off where its windowed frame ended).
+        metaWindow.get_compositor_private()?.remove_clip();
 
         /**
          * Set fullscreen windows to "always on top".  This is to ensure
@@ -4098,13 +4117,33 @@ export function remove_handler(workspace, meta_window) {
     // Not sure if we can check directly if _this_ window had focus when closed.
 
     let space = spaces.spaceOf(workspace);
-    space.removeWindow(meta_window);
-    space.enableWindowPositionBar();
-
     let actor = meta_window.get_compositor_private();
+    const closing = !actor || meta_window._paperwmUnmanaging;
+
+    // A closing window may be tiled in another space than its workspace's:
+    // remove it there too, or the dead window stays in that layout (and its
+    // clone, destroyed below, takes that space's selection widget along).
+    if (closing) {
+        spaces.forEach(s => {
+            if (s !== space && s.indexOf(meta_window) !== -1)
+                s.removeWindow(meta_window);
+        });
+    }
+
+    space.removeWindow(meta_window);
+    // Don't bring the position bar back over a fullscreen window (e.g. when
+    // a fullscreen app's helper window goes away).
+    if (!space.selectedWindow?.fullscreen)
+        space.enableWindowPositionBar();
+
     if (!actor) {
         signals.disconnect(meta_window);
         if (meta_window.clone && meta_window.clone.mapped) {
+            // Never destroy a space's selection widget with the clone
+            spaces.forEach(s => {
+                if (s.selection?.get_parent() === meta_window.clone)
+                    Utils.actor_remove_child(meta_window.clone, s.selection);
+            });
             meta_window.clone.destroy();
             meta_window.clone = null;
         }
