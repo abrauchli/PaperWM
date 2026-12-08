@@ -45,20 +45,43 @@ Each ran on a real internal screen plus a `vmon.py --view` virtual monitor; the 
 4. Totem fullscreen on the second monitor, lock, unplug (`unplug-on-lock.sh`), unlock: Totem comes
    back tiled on its workspace, not scratch, not always-on-top.
 
-## Next step: fully automated tests
+## Automated tests
 
-Wanted for future changes: the same scenarios with no person in the loop. Plan (not built yet):
+Every fix gets a test, written to fail on the code before the fix: a unit test if the logic can
+be called alone, otherwise a headless scenario. Run both tiers before committing.
 
-- Run a separate shell: `dbus-run-session gnome-shell --headless --virtual-monitor 1920x1200
-  --virtual-monitor 2560x1440` (flags exist in GNOME 50; untested here) with private
-  `XDG_DATA_HOME` (`gnome-shell/extensions/paperwm@paperwm.github.com` → this checkout),
-  `XDG_CONFIG_HOME` (own dconf) and PaperWM enabled via dconf. Unsafe mode: set it at startup
-  through Eval if the headless shell allows it, else check for a `--unsafe-mode`-style option.
-  This also avoids the login: each run loads the current code.
-- Plug/unplug: `vmon.py` against that session's bus for the extra monitor.
-- Input: Clutter virtual devices from Eval (`seat.create_virtual_device(...)`, `notify_relative_motion`,
-  `notify_button`, `notify_keyval`) for Super+drag, fullscreen keys, focus changes.
-- Clients: launch with that session's `WAYLAND_DISPLAY`/`DISPLAY` (a GTK app, an X11 app such as
-  VLC or xterm for the X11 paths); lock via `Main.screenShield.lock(true)`.
-- Assertions: `state.js` `problems` empty after every step, plus scenario-specific checks; crash =
-  shell process gone.
+### Unit tests (`tests/unit/`, CI job `unit`)
+
+`tests/unit/run` (Node 22+, no GNOME needed). `setup.mjs` preloads a loader that turns every
+`gi://` and `resource://` import into permissive stubs (`stub.mjs`), with the named exports of
+shell modules found by scanning the sources. `paperwm.mjs` imports `imports.js` and
+`enableSettings()` serves the gschema defaults. `fakes.mjs` builds real `Tiling.Space`/`Spaces`
+objects without their constructors, plus fake windows and workspaces. Good for pure logic
+(allocators, `spaceOfWindow`, `addAll` restore, flag cleanup); anything touching actors, signals
+or layout belongs in the headless tier.
+
+### Headless gnome-shell (`tools/headless-test/`, CI job `headless`, informational)
+
+`tools/headless-test/run [-k PATTERN] [--extension-dir DIR] [--keep-failed] [--repeat N]`. Each
+test starts its own `gnome-shell --headless` (about 10 s) with virtual monitors (default
+2560x1440 + 1920x1200 side by side), private session and system buses, keyfile settings and a
+private runtime dir: it never touches the desktop session, so it runs while you work. The
+companion extension `pwtest@local` turns on unsafe mode; `harness.py` drives the shell over
+`Shell.Eval`, `input.js` sends real pointer and keyboard events through Clutter virtual devices,
+`client.py` opens GTK4 windows (Wayland, or X11 with `x11=True`).
+
+- `Shell` API: `open_window`, `close_window`, `drag` (Super+drag), `key`, `plug(w, h)` →
+  `unplug()` (hot-plug through `vmon.py`), `lock()`/`unlock()` (session mode `unlock-dialog`,
+  which disables and re-enables PaperWM as the real lock screen does), `state()` (the
+  `tools/live-test/state.js` snapshot), `wait_settled()`, `assert_sane()` (its invariants).
+- New scenario: subclass `ShellTestCase` in `test_multimonitor.py` (or a new `test_*.py`), act,
+  `wait_settled()`, assert specifics, end with `assert_sane()`.
+- To prove a test catches its bug, run it against the parent of the fix:
+  `git worktree add --detach .claude/worktrees/agent-<hex> <commit>` then
+  `run --extension-dir .claude/worktrees/agent-<hex>` (and copy `tests/` there for the unit tier).
+- Pitfalls already handled: the overview opens at startup and on the top-left hot corner (the
+  virtual pointer starts at 0,0), so hot corners and the overlay key are off; entering a monitor
+  activates its workspace, so a drag across monitors syncs the window's workspace on the way.
+  That is also why the `grab.js` drop fix of 239a726 (a drop onto a space already showing
+  elsewhere) has no failing scenario yet: the live trigger was not reproduced headlessly.
+- Failure output ends with the tail of `shell.log`; `--keep-failed` keeps `/tmp/pwtest-*`.
