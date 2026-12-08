@@ -102,8 +102,11 @@
         error: null,
         drag(id, x, y, superDrag = true) {
             this.error = null;
-            const f = W(id).get_frame_rect();
-            moveTo(f.x + f.width / 2, f.y + Math.min(f.height / 2, 200));
+            // Press where PaperWM draws the window: its clone. The frame rect
+            // can lag behind the clone until the space's moveDone.
+            const [cx, cy] = W(id).clone.get_transformed_position();
+            const [cw, ch] = W(id).clone.get_transformed_size();
+            moveTo(Math.round(cx + cw / 2), Math.round(cy + Math.min(ch / 2, 200)));
             if (superDrag) {
                 keyEvent('Super_L', true);
                 waitMods(Clutter.ModifierType.MOD4_MASK, true);
