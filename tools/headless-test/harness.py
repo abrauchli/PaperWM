@@ -499,8 +499,8 @@ class ShellTestCase(unittest.TestCase):
         self.shell = self._cm.__enter__()
 
     def tearDown(self):
-        failed = any(e for _, e in getattr(self._outcome, 'errors', []) if e) or \
-            not getattr(self._outcome, 'success', True)
-        if failed:
+        # _outcome.success is reset for the tearDown part itself: look at the result
+        result = self._outcome.result
+        if any(t is self for t, _ in result.failures + result.errors):
             self._cm.failed = True
         self._cm.__exit__(None, None, None)
