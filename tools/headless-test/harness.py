@@ -424,8 +424,29 @@ class Shell:
 
     def drag(self, wid, to_x, to_y, super_drag=True):
         """Super+drag window `wid` from its center to (to_x, to_y) with real input."""
+        # the press point comes from the window's frame: let layout animations end
+        # (Space._isAnimating can stay set on idle empty spaces: check transitions)
+        still = f'''(() => {{
+            const w = W({wid}), sp = pwm.Tiling.spaces.spaceOfWindow(w);
+            const busy = a => a && ['x', 'y', 'scale-x', 'scale-y'].some(p => a.get_transition(p));
+            const f = w.get_frame_rect();
+            return busy(w.clone) || busy(sp?.cloneContainer) ? null : [f.x, f.y, f.width, f.height];
+        }})()'''
+        deadline = time.monotonic() + 10
+        last = None
+        while True:
+            cur = self.eval(still)
+            if cur is not None and cur == last:
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError(f'window {wid} kept moving before the drag')
+            last = cur
+            time.sleep(0.15)
         self.eval(f'pwtest.drag({wid}, {to_x}, {to_y}, {json.dumps(super_drag)})')
         self.wait_until('pwtest.idle() && !pwm.Tiling.inGrab', 15, msg='drag did not finish')
+        error = self.eval('pwtest.error')
+        if error:
+            raise AssertionError(f'drag of window {wid} failed: {error}')
 
     def key(self, keysym_name, mods=()):
         self.eval(f'pwtest.key({json.dumps(keysym_name)}, {json.dumps(list(mods))})')

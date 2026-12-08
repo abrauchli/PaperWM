@@ -84,7 +84,7 @@ class MultiMonitorTest(ShellTestCase):
         b = self.shell.open_window()
         self.drag_to_monitor(a, 1)
         self.shell.close_window(a)
-        self.shell.assert_sane()
+        self.shell.assert_sane(self.shell.wait_settled())
         state = self.drag_to_monitor(b, 1)  # reparents monitor 1's selection widget
         self.assert_on_monitor_space(state, b, 1)
         self.shell.assert_sane(state)

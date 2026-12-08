@@ -99,7 +99,9 @@
             moveTo(x, y);
             return true;
         },
+        error: null,
         drag(id, x, y, superDrag = true) {
+            this.error = null;
             const f = W(id).get_frame_rect();
             moveTo(f.x + f.width / 2, f.y + Math.min(f.height / 2, 200));
             if (superDrag) {
@@ -108,7 +110,18 @@
             }
             button(true);
             // the press must have started the grab before we move
-            push(() => !!pwm.Tiling.inGrab, 20);
+            let waited = 0;
+            push(() => {
+                if (pwm.Tiling.inGrab)
+                    return true;
+                if (++waited < 150)
+                    return false;
+                const [px, py] = global.get_pointer();
+                globalThis.pwtest.error = `press at ${px},${py} started no grab; actor there: ${
+                    global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, px, py)}, overview ${
+                    Main.overview.visible}, focus ${global.display.focus_window?.title}`;
+                return true;
+            }, 20);
             moveTo(x, y);
             push(() => {}, 100); // let the drop target settle under the pointer
             button(false);
