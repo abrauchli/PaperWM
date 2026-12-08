@@ -66,6 +66,7 @@
         const inSpaces = [...T.spaces].filter(([, s]) => s.indexOf(w) !== -1).map(([ws]) => ws.index());
         const clip = actor.has_clip ? actor.get_clip() : null;
         const info = {
+            id: w.get_stable_sequence(),
             window: name(w),
             title: w.title,
             x11: w.get_client_type() === 1,
@@ -92,6 +93,15 @@
             const b = w.get_buffer_rect();
             if (clip[0] > 0 || clip[1] > 0 || clip[0] + clip[2] < b.width || clip[1] + clip[3] < b.height)
                 problems.push(`${info.window}: fullscreen but clipped to ${clip}`);
+        }
+        if (clip && inSpaces.length === 1 && !info.fullscreen) {
+            // moveDone clips tiled windows to their space's monitor
+            // (Space.applyClipToClone); any other clip is stale and crops the window
+            const m = T.spaces.spaceOfIndex(inSpaces[0]).monitor;
+            const b = w.get_buffer_rect();
+            const want = [m.x - b.x, m.y - b.y, m.width, m.height];
+            if (want.some((v, i) => Math.abs(v - clip[i]) > 1))
+                problems.push(`${info.window}: stale clip ${clip}, expected ${want}`);
         }
         if (inSpaces.length === 1 && !info.fullscreen && !info.minimized) {
             const space = T.spaces.spaceOfIndex(inSpaces[0]);
