@@ -2188,10 +2188,22 @@ border-radius: ${borderWidth}px;
                 let column = prevSpace[i];
                 for (let j = 0; j < column.length; j++) {
                     let metaWindow = column[j];
-                    // Prune removed windows
-                    if (metaWindow.get_compositor_private()) {
+                    // Prune windows that were closed, moved to another
+                    // workspace, or would be pushed to the scratch layer
+                    // below while PaperWM was disabled (e.g. a monitor was
+                    // unplugged on the lock screen). Restoring those would
+                    // leave a stale entry in this space: the window is then
+                    // laid out (and hidden) here while living elsewhere.
+                    if (metaWindow.get_compositor_private() &&
+                        metaWindow.get_workspace() === this.workspace &&
+                        !metaWindow.is_on_all_workspaces() &&
+                        !metaWindow.above && !metaWindow.minimized) {
                         this.addWindow(metaWindow, i, j);
                     } else {
+                        // Return minimized tiled windows to the tiling on
+                        // unminimize, as minimizeHandler does.
+                        if (metaWindow.minimized && !metaWindow.above)
+                            metaWindow._tiled_on_minimize = true;
                         // eslint-disable-next-line max-statements-per-line
                         column.splice(j, 1); j--;
                     }
@@ -3772,6 +3784,11 @@ export function removePaperWMFlags(w) {
     delete w._tiled_on_minimize;
     delete w._fullscreen_frame;
     delete w._fullscreen_lock;
+    // Drop the "above" PaperWM added for fullscreen: if it outlives PaperWM
+    // (e.g. the window is unfullscreened while PaperWM is disabled), the next
+    // enable takes the window for a scratch window.
+    if (w._fullscreen_above === false && w.is_above())
+        w.unmake_above();
     delete w._fullscreen_above;
     delete w._last_layout_frame;
 }
@@ -4750,6 +4767,7 @@ export function focus_handler(metaWindow) {
         space.setSpaceTopbarElementsVisible(false);
         space.hideSelection();
         if (!metaWindow.is_above()) {
+            metaWindow._fullscreen_above = false;
             metaWindow.make_above();
         }
     }
