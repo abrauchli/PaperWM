@@ -3903,7 +3903,10 @@ export function resizeHandler(metaWindow) {
         return;
     }
 
-    space.showSelection();
+    // A sibling's resize (e.g. the column it shared with a now fullscreen
+    // window) must not bring the selection back behind the fullscreen window.
+    if (!space.selectedWindow?.fullscreen)
+        space.showSelection();
     x = metaWindow?._fullscreen_frame?.x ?? f.x;
     x -= space.monitor.x;
 
