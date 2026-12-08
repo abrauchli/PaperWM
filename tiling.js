@@ -1370,7 +1370,7 @@ export class Space extends Array {
                 });
         }
         else {
-            this.moveDone.bind(this);
+            this.moveDone();
         }
     }
 

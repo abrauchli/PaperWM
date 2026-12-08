@@ -129,3 +129,18 @@ describe('column height allocation', () => {
         assert.ok(heights[0] > heights[2], 'others keep their proportions');
     });
 });
+
+describe('Space.viewportMoveToX', () => {
+    test('finishes the animation right away when not animating', () => {
+        const calls = [];
+        const space = fakeSpace(new FakeWorkspace(0), [], {
+            cloneContainer: { x: 0 },
+            startAnimate: () => calls.push('startAnimate'),
+            moveDone: () => calls.push('moveDone'),
+        });
+        Tiling.Space.prototype.viewportMoveToX.call(space, 120, false);
+        assert.equal(space.cloneContainer.x, 120);
+        assert.equal(space.targetX, 120);
+        assert.deepEqual(calls, ['startAnimate', 'moveDone']);
+    });
+});
