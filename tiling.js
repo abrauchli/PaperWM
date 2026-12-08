@@ -412,6 +412,16 @@ export class Space extends Array {
         this.signals.connect(Main.overview, 'showing', this.startAnimate.bind(this));
         this.signals.connect(Main.overview, 'hidden', () => {
             if (!spaces.isActiveSpace(this)) {
+                // 'showing' started an animation on every space; the active
+                // one finishes below, the ones shown on other monitors here.
+                // Hidden spaces finish when shown again (animateToSpace):
+                // their moveDone would reset the click overlays of the
+                // monitor they share with the shown space.
+                Utils.later_add(Meta.LaterType.IDLE, () => {
+                    if (this.cloneContainer && // not destroyed meanwhile
+                        this._isAnimating && spaces.monitors.get(this.monitor) === this)
+                        this.moveDone();
+                });
                 return;
             }
 
@@ -425,6 +435,10 @@ export class Space extends Array {
             }
 
             Utils.later_add(Meta.LaterType.IDLE, () => {
+                // the space may be destroyed meanwhile (e.g. disabled by
+                // the lock screen, which hides the overview)
+                if (!space?.cloneContainer)
+                    return;
                 space.moveDone(() => {
                     ensureViewport(display.focus_window, this, {
                         moveto: true,
