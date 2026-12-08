@@ -92,6 +92,27 @@ class MultiMonitorTest(ShellTestCase):
         self.assert_on_monitor_space(state, b, 0)
         self.shell.assert_sane(state)
 
+    def stuck_spaces(self):
+        """Spaces on a monitor left in an animation (startAnimate without moveDone):
+        clips removed and their background tracked as chrome."""
+        return self.shell.eval('''[...pwm.Tiling.spaces.monitors.values()]
+            .filter(s => s._isAnimating ||
+                Main.layoutManager._trackedActors.some(a => a.actor === s.background))
+            .map(s => s.workspace.index())''')
+
+    # closing the overview only finished the active space's animation
+    def test_overview_finishes_every_monitor(self):
+        self.shell.open_window()
+        b = self.shell.open_window()
+        self.drag_to_monitor(b, 1)
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertEqual(self.stuck_spaces(), [], 'spaces left animating after the overview')
+        self.shell.assert_sane(state)
+
     # 239a726 safety nets: build the stale state the old drop produced (tiled in
     # monitor 1's space, still on workspace 0) and check what happens next.
     def make_mismatch(self, wid):

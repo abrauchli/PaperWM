@@ -412,6 +412,12 @@ export class Space extends Array {
         this.signals.connect(Main.overview, 'showing', this.startAnimate.bind(this));
         this.signals.connect(Main.overview, 'hidden', () => {
             if (!spaces.isActiveSpace(this)) {
+                // 'showing' started an animation on every space; the active
+                // one finishes below, the others (e.g. other monitors) here
+                Utils.later_add(Meta.LaterType.IDLE, () => {
+                    if (this._isAnimating)
+                        this.moveDone();
+                });
                 return;
             }
 
