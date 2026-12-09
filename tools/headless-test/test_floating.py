@@ -1,4 +1,4 @@
-"""Floating windows that belong to a tiled window: dialogs.
+"""Floating windows that belong to a tiled window: dialogs and attached panels.
 
 One 2560x1440 monitor. A tiled window scrolled out of view is parked at the
 screen edge with `stack_margin` (75 px) showing, and only its clone is drawn:
@@ -42,6 +42,13 @@ class FloatingTest(ShellTestCase):
         self.shell.client_of[wid].send_signal(signal.SIGUSR1)
         return self.shell.find_window(f'{self.shell.title(wid)}-dialog')
 
+    def wait_flush(self, wid, panel):
+        """Wait until the app has moved `panel` flush against `wid`'s right edge."""
+        self.shell.wait_until(
+            f'(() => {{ const f = W({wid}).get_frame_rect(), g = W({panel}).get_frame_rect();'
+            f' return Math.abs(g.x - (f.x + f.width)) <= 4; }})()',
+            5, msg='the app did not move its panel next to its window')
+
     # A dialog of a tiled window scrolled out of view (Transmission's torrent
     # options after a magnet link): Mutter centered it on the parked frame, so
     # it opened half off-screen.
@@ -70,6 +77,31 @@ class FloatingTest(ShellTestCase):
         self.scroll_away(a)
         state = self.shell.wait_settled()
         self.assertTrue(window(state, d)['actorVisible'], 'dialog hidden with its window')
+        self.shell.assert_sane(state)
+
+    # The Android emulator's toolbar: a separate always-on-top window the app
+    # keeps flush against its main window. With the main window scrolled out of
+    # view, it followed it to the parked spot and floated over other windows.
+    def test_attached_panel_hidden_while_its_window_is_scrolled_away(self):
+        a = self.shell.open_window(x11=True, width=1200, script='companion.py')
+        panel = self.shell.find_window(f'{self.shell.title(a)}-panel')
+        self.wait_flush(a, panel)
+        state = self.shell.wait_settled()
+        self.assertTrue(window(state, panel)['actorVisible'], 'panel hidden next to its window')
+
+        self.scroll_away(a)
+        self.wait_flush(a, panel)
+        state = self.shell.wait_settled()
+        self.assertFalse(window(state, panel)['actorVisible'],
+                         'panel shown over other windows while its window is scrolled away')
+        self.shell.assert_sane(state)
+
+        self.shell.eval(f'Main.activateWindow(W({a}))')
+        self.shell.wait_until(f'pwm.Tiling.spaces.spaceOfWindow(W({a})).isFullyVisible(W({a}))', 5)
+        self.wait_flush(a, panel)
+        state = self.shell.wait_settled()
+        self.assertTrue(window(state, panel)['actorVisible'],
+                        'panel still hidden after its window came back into view')
         self.shell.assert_sane(state)
 
 

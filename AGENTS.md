@@ -72,7 +72,8 @@ private runtime dir: it never touches the desktop session, so it runs while you 
 companion extension `pwtest@local` turns on unsafe mode; `harness.py` drives the shell over
 `Shell.Eval`, `input.js` sends real pointer and keyboard events through Clutter virtual devices,
 `client.py` opens GTK4 windows (Wayland, or X11 with `x11=True`; `--dialog` opens a transient
-dialog on SIGUSR1).
+dialog on SIGUSR1), `companion.py` a GTK3 X11 window with an app-positioned side panel (the
+Android emulator's toolbar).
 
 - `Shell` API: `open_window(script=, args=)` (its process in `client_of[id]`), `find_window(title)`
   (any mapped window), `close_window`, `drag` (Super+drag), `key`, `plug(w, h)` →

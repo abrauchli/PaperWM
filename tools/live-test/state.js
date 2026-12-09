@@ -81,8 +81,16 @@
             scratch: !!S?.isScratchWindow(w),
             actorVisible: actor.visible,
             cloneShown: !!w.clone?.cloneActor?.visible,
+            attachedTo: w._paperwmAttachedTo?.get_stable_sequence() ?? null,
             clip,
         };
+
+        // An attached panel (e.g. the Android emulator's toolbar) hides with its window
+        const parent = w._paperwmAttachedTo;
+        const parentSpace = parent && T.spaces.spaceOfWindow(parent);
+        if (parentSpace && actor.visible && !parentSpace._isAnimating &&
+            !parentSpace.visible.includes(parent))
+            problems.push(`${info.window}: attached panel shown while its window is out of view`);
 
         if (inSpaces.length > 1)
             problems.push(`${info.window}: tiled in several spaces ${inSpaces}`);

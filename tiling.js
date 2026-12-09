@@ -1105,10 +1105,28 @@ export class Space extends Array {
         return true;
     }
 
+    /**
+     * Show a floating window, unless it is a panel attached to a tiled window
+     * that is out of view (see trackAttached): then hide it with its window.
+     * @param {Meta.Window} metaWindow
+     */
+    showFloating(metaWindow) {
+        const parent = metaWindow._paperwmAttachedTo;
+        if (parent && this.indexOf(parent) === -1)
+            delete metaWindow._paperwmAttachedTo; // closed, floated or moved away
+        if (!metaWindow._paperwmAttachedTo || this.visible.includes(parent)) {
+            showWindow(metaWindow);
+            return;
+        }
+        metaWindow.clone?.cloneActor?.hide();
+        metaWindow.get_compositor_private()?.hide();
+    }
+
     removeFloating(metaWindow) {
         let i = this._floating.indexOf(metaWindow);
         if (i === -1)
             return false;
+        delete metaWindow._paperwmAttachedTo;
         this._floating.splice(i, 1);
         // this.actor.remove_child(metaWindow.clone);
         Utils.actor_remove_child(this.actor, metaWindow.clone);
@@ -1483,7 +1501,7 @@ export class Space extends Array {
             showWindow(w);
         });
 
-        this._floating.forEach(showWindow);
+        this._floating.forEach(w => this.showFloating(w));
 
         this.fixOverlays();
 
@@ -1549,6 +1567,12 @@ export class Space extends Array {
             let f = w.get_frame_rect();
             if (!animateWindow(w))
                 return;
+            // An attached panel would stay put while its window slides:
+            // hide it until moveDone (see trackAttached)
+            if (w._paperwmAttachedTo) {
+                w.clone.cloneActor.hide();
+                return;
+            }
             w.clone.x = f.x - this.monitor.x;
             w.clone.y = f.y - this.monitor.y;
         });
@@ -3882,6 +3906,55 @@ export function addPositionHandler(metaWindow) {
     metaWindow._positionHandlerAdded = true;
 }
 
+// How close (px) a panel must sit to its window's edge, and how soon (µs) after
+// the window moved it must follow, to count as attached (see trackAttached)
+const ATTACH_TOLERANCE = 4;
+const ATTACH_DELAY = 500 * 1000;
+
+/**
+ * Some apps keep a panel window flush against their main window's edge and move
+ * it along whenever the main window moves (the Android emulator's toolbar).
+ * The panel declares no parent Mutter knows of, so PaperWM floats it like any
+ * other window: when its tiled window was scrolled out of view (parked at the
+ * screen edge, see stack_margin), the panel followed it there and floated over
+ * whatever was shown. Recognize such a panel by its behavior: it moves, right
+ * after a tiled window of its space moved, to a spot flush against that
+ * window's left or right edge. Picture-in-picture windows, sharing bars and
+ * dialogs never move with another window, so they never match. An attached
+ * panel is hidden while its window is out of view (Space.showFloating).
+ * @param {Meta.Window} metaWindow
+ */
+export function trackAttached(metaWindow) {
+    const space = spaces?.spaceOfWindow(metaWindow);
+    if (!space)
+        return;
+    const now = GLib.get_monotonic_time();
+    if (space.indexOf(metaWindow) !== -1) {
+        metaWindow._paperwmMovedAt = now;
+        return;
+    }
+    if (!space.isFloating(metaWindow))
+        return;
+
+    const f = metaWindow.get_frame_rect();
+    const flush = w => {
+        const p = w.get_frame_rect();
+        const near = (a, b) => Math.abs(a - b) <= ATTACH_TOLERANCE;
+        return (near(f.x, p.x + p.width) || near(f.x + f.width, p.x)) &&
+            f.y < p.y + p.height && p.y < f.y + f.height;
+    };
+    const grabbed = inGrab && inGrab.window === metaWindow;
+    const parent = !grabbed && space.getWindows().find(w =>
+        now - (w._paperwmMovedAt ?? 0) < ATTACH_DELAY && flush(w));
+    const was = metaWindow._paperwmAttachedTo;
+    if (parent)
+        metaWindow._paperwmAttachedTo = parent;
+    else if (was && !flush(was))
+        delete metaWindow._paperwmAttachedTo; // moved away from it, e.g. by the user
+    if (metaWindow._paperwmAttachedTo !== was && !space._isAnimating)
+        space.showFloating(metaWindow);
+}
+
 export function addResizeHandler(metaWindow) {
     if (metaWindow._resizeHandlerAdded) {
         return;
@@ -3895,6 +3968,8 @@ export function addResizeHandler(metaWindow) {
 }
 
 export function positionChangeHandler(metaWindow) {
+    trackAttached(metaWindow);
+
     // don't update saved position if fullscreen
     if (metaWindow.fullscreen || metaWindow?._fullscreen_lock) {
         return;
