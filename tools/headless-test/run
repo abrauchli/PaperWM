@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Run PaperWM's headless multi-monitor tests (each test gets a private gnome-shell).
+#
+#   run [-k PATTERN] [--extension-dir DIR] [--keep-failed] [--repeat N]
+#
+# --extension-dir  test another checkout (e.g. a worktree of an older commit)
+# --keep-failed    keep the temp dir (logs, settings) of failed tests
+# --repeat N       run the suite N times (flakiness check); fails if any run fails
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+args=() repeat=1
+while (($#)); do
+    case $1 in
+        --extension-dir) export PWTEST_EXTENSION_DIR=$(cd "$2" && pwd); shift 2 ;;
+        --keep-failed) export PWTEST_KEEP_FAILED=1; shift ;;
+        --repeat) repeat=$2; shift 2 ;;
+        *) args+=("$1"); shift ;;
+    esac
+done
+
+for tool in gnome-shell dbus-daemon python3; do
+    command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
+done
+
+cd "$here"
+status=0
+for ((i = 1; i <= repeat; i++)); do
+    ((repeat > 1)) && echo "=== run $i/$repeat"
+    set +e
+    python3 -m unittest -v "${args[@]}" 2>&1 | grep -vE '^\s*$|WARNING \*\*|^> |keycode|xkbcomp|Errors from xkbcomp'
+    rc=${PIPESTATUS[0]}
+    set -e
+    ((rc == 0)) || status=1
+done
+exit $status

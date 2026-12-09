@@ -468,6 +468,17 @@ export class MoveGrab {
                 let [x] = clone.get_position();
                 space.addWindow(metaWindow, ...dndTarget.position);
 
+                // Moving the window to the target's workspace is normally
+                // deferred until that workspace is activated (see
+                // Spaces.switchWorkspace). A space already showing on a
+                // monitor may never be activated that way: move the window
+                // now, or it stays tiled here while living on another
+                // workspace.
+                if (Tiling.spaces.monitors.get(space.monitor) === space &&
+                    metaWindow.get_workspace() !== space.workspace) {
+                    metaWindow.change_workspace(space.workspace);
+                }
+
                 let [sx, sy] = space.globalToScroll(gx, gy);
                 let [dx, dy] = this.pointerOffset;
                 clone.x = sx - dx;

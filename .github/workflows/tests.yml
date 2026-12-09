@@ -1,0 +1,52 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: tests/unit/run
+
+  # Real gnome-shell (headless, private buses) driven by tools/headless-test.
+  # Informational until it has proven stable on hosted runners.
+  headless:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    container:
+      image: fedora:44
+      options: --privileged
+    steps:
+      - name: Install GNOME Shell and test clients
+        run: >
+          dnf install -y --setopt=install_weak_deps=False
+          gnome-shell xorg-x11-server-Xwayland mutter
+          dbus-daemon pipewire wireplumber
+          python3 python3-gobject gtk4 glib2 procps-ng
+      - uses: actions/checkout@v4
+      - name: Run as a regular user with PipeWire
+        run: |
+          useradd -m tester
+          chown -R tester "$GITHUB_WORKSPACE"
+          mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+          install -d -o tester -m 700 /run/user/$(id -u tester)
+          su tester -c '
+            set -e
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            (pipewire &) ; sleep 1 ; (wireplumber &) ; sleep 2
+            cd "$GITHUB_WORKSPACE"
+            PWTEST_KEEP_FAILED=1 PWTEST_TMP=/tmp tools/headless-test/run
+          '
+      - name: Upload logs of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: headless-logs
+          path: /tmp/pwtest-*/shell.log
+          if-no-files-found: ignore
