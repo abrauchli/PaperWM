@@ -88,6 +88,7 @@ class Shell:
         self.settings = dict(settings or {})
         self.procs = []
         self.clients = []
+        self.client_of = {}
         self.vmons = []
         self.failed = False
 
@@ -382,8 +383,13 @@ class Shell:
             raise AssertionError('test shell has no X11 display')
         return disp, auth
 
-    def open_window(self, title=None, x11=False, width=600, height=400):
-        """Start a test client window with a unique title; return its stable id once tiled."""
+    def open_window(self, title=None, x11=False, width=600, height=400,
+                    script='client.py', args=()):
+        """Start a test client window with a unique title; return its stable id once tiled.
+
+        `script` is the client in this directory (client.py, companion.py), `args`
+        extra arguments after TITLE WIDTH HEIGHT. `self.client_of[id]` is its process.
+        """
         title = title or f'pwtest-{uuid.uuid4().hex[:6]}'
         env = dict(self.env)
         if x11:
@@ -394,7 +400,7 @@ class Shell:
         else:
             env.update(WAYLAND_DISPLAY=self.wayland_display, GDK_BACKEND='wayland')
         p = subprocess.Popen(
-            [str(HERE / 'client.py'), title, str(width), str(height)],
+            [str(HERE / script), title, str(width), str(height), *args],
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, start_new_session=True)
         self.clients.append(p)
@@ -406,8 +412,19 @@ class Shell:
         actual_x11 = self.eval(f'W({wid}).get_client_type() === 1')
         if actual_x11 != x11:
             raise AssertionError(f'window {title}: expected x11={x11}, got x11={actual_x11}')
+        self.client_of[wid] = p
         self.wait_settled(quiet=0.5)
         return wid
+
+    def find_window(self, title, timeout=10):
+        """Stable id of the mapped window titled `title` (tiled or not)."""
+        return self.wait_until(
+            f"global.get_window_actors().map(a => a.meta_window)"
+            f".find(w => w.title === {json.dumps(title)})?.get_stable_sequence() ?? 0",
+            timeout, msg=f'window {title} did not map')
+
+    def title(self, wid):
+        return self.eval(f'W({wid}).title')
 
     def window(self, wid):
         return next(w for w in self.state()['windows'] if w['id'] == wid)

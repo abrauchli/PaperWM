@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
 """Minimal normal top-level window for the headless tests (PaperWM floats dialogs).
 
-    client.py TITLE [WIDTH HEIGHT]
+    client.py TITLE [WIDTH HEIGHT] [--dialog]
+
+--dialog: on SIGUSR1, open a dialog titled TITLE-dialog (500x400), transient for
+the main window.
 
 The backend (Wayland or X11) follows GDK_BACKEND set by the harness.
 """
+import signal
 import sys
 
 import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-title = sys.argv[1]
-width, height = (int(sys.argv[2]), int(sys.argv[3])) if len(sys.argv) > 3 else (600, 400)
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+with_dialog = '--dialog' in sys.argv
+title = args[0]
+width, height = (int(args[1]), int(args[2])) if len(args) > 2 else (600, 400)
+
+
+def open_dialog(win):
+    dialog = Gtk.Window(title=f'{title}-dialog', transient_for=win)
+    dialog.set_default_size(500, 400)
+    dialog.set_child(Gtk.Label(label=f'{title}-dialog'))
+    dialog.present()
+    return GLib.SOURCE_CONTINUE
 
 
 def activate(app):
@@ -20,6 +34,8 @@ def activate(app):
     win.set_default_size(width, height)
     win.set_child(Gtk.Label(label=title))
     win.present()
+    if with_dialog:
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, open_dialog, win)
 
 
 # NON_UNIQUE: no D-Bus name, so several clients can run side by side

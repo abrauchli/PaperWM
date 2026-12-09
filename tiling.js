@@ -4151,6 +4151,46 @@ function callbackOnActorShow(actor, callback) {
 }
 
 /**
+ * Mutter places a dialog over its parent's real frame. A tiled window that is
+ * scrolled out of view is parked at the screen edge (see stack_margin), so its
+ * dialogs opened half off-screen. Move a new dialog that is not fully inside its
+ * monitor's work area: over the visible part of its parent when the parent is in
+ * view, else to the middle of the work area. A dialog already on screen keeps
+ * the place Mutter or the app chose.
+ * @param {Meta.Window} metaWindow
+ */
+export function placeDialog(metaWindow) {
+    const parent = metaWindow.get_transient_for();
+    const space = parent && spaces.spaceOfWindow(parent);
+    if (!space || space.indexOf(parent) === -1 ||
+        metaWindow.fullscreen || isMaximized(metaWindow))
+        return;
+
+    const wa = Main.layoutManager.getWorkAreaForMonitor(space.monitor.index);
+    const f = metaWindow.get_frame_rect();
+    if (f.x >= wa.x && f.y >= wa.y &&
+        f.x + f.width <= wa.x + wa.width && f.y + f.height <= wa.y + wa.height)
+        return;
+
+    let area = wa;
+    if (space.isVisible(parent)) {
+        const p = parent.get_frame_rect();
+        const px = space.monitor.x + space.visibleX(parent);
+        const py = space.visibleY(parent);
+        const x1 = Math.max(px, wa.x), x2 = Math.min(px + p.width, wa.x + wa.width);
+        const y1 = Math.max(py, wa.y), y2 = Math.min(py + p.height, wa.y + wa.height);
+        if (x2 > x1 && y2 > y1)
+            area = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+    }
+    let x = area.x + Math.round((area.width - f.width) / 2);
+    let y = area.y + Math.round((area.height - f.height) / 2);
+    // A dialog larger than the work area keeps its top left corner on screen
+    x = Math.max(wa.x, Math.min(x, wa.x + wa.width - f.width));
+    y = Math.max(wa.y, Math.min(y, wa.y + wa.height - f.height));
+    metaWindow.move_frame(true, x, y);
+}
+
+/**
    Types of windows which never should be tiled.
  */
 export function add_filter(meta_window) {
@@ -4379,6 +4419,7 @@ Opening "${metaWindow?.title}" on current space.`);
         space.addFloating(metaWindow);
         // Make sure the window is on the correct monitor
         metaWindow.move_to_monitor(space.monitor.index);
+        !existing && placeDialog(metaWindow);
         showWindow(metaWindow);
         // Make sure the window isn't hidden behind the space (eg. dialogs)
         !existing && metaWindow.make_above();

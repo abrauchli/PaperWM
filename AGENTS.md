@@ -71,9 +71,11 @@ test starts its own `gnome-shell --headless` (about 10 s) with virtual monitors 
 private runtime dir: it never touches the desktop session, so it runs while you work. The
 companion extension `pwtest@local` turns on unsafe mode; `harness.py` drives the shell over
 `Shell.Eval`, `input.js` sends real pointer and keyboard events through Clutter virtual devices,
-`client.py` opens GTK4 windows (Wayland, or X11 with `x11=True`).
+`client.py` opens GTK4 windows (Wayland, or X11 with `x11=True`; `--dialog` opens a transient
+dialog on SIGUSR1).
 
-- `Shell` API: `open_window`, `close_window`, `drag` (Super+drag), `key`, `plug(w, h)` →
+- `Shell` API: `open_window(script=, args=)` (its process in `client_of[id]`), `find_window(title)`
+  (any mapped window), `close_window`, `drag` (Super+drag), `key`, `plug(w, h)` →
   `unplug()` (hot-plug through `vmon.py`), `lock()`/`unlock()` (session mode `unlock-dialog`,
   which disables and re-enables PaperWM as the real lock screen does), `state()` (the
   `tools/live-test/state.js` snapshot), `wait_settled()`, `assert_sane()` (its invariants).
