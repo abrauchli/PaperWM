@@ -94,8 +94,11 @@ let startupTimeoutId, timerId, fullscreenStartTimeout, stackSlurpTimeout, worksp
 let monitorChangeTimeout, driftTimeout;
 let workspaceSettings;
 export let inGrab;
+// The floating window the user moves with the mouse (inGrab is for tiled ones)
+let floatingMoveGrab;
 export function enable(extension) {
     inGrab = false;
+    floatingMoveGrab = null;
 
     displayConfig = new Utils.DisplayConfig();
     saveState = saveState ?? new SaveState();
@@ -229,6 +232,7 @@ export function disable() {
     displayConfig = null;
     spaces.destroy();
     inGrab = null;
+    floatingMoveGrab = null;
     gsettings = null;
     backgroundGroup = null;
     backgroundSettings = null;
@@ -1043,10 +1047,28 @@ export class Space extends Array {
         return true;
     }
 
+    /**
+     * Show a floating window, unless it is a panel attached to a tiled window
+     * that is out of view (see trackAttached): then hide it with its window.
+     * @param {Meta.Window} metaWindow
+     */
+    showFloating(metaWindow) {
+        const parent = metaWindow._paperwmAttachedTo;
+        if (parent && this.indexOf(parent) === -1)
+            delete metaWindow._paperwmAttachedTo; // closed, floated or moved away
+        if (!metaWindow._paperwmAttachedTo || this.visible.includes(parent)) {
+            showWindow(metaWindow);
+            return;
+        }
+        metaWindow.clone?.cloneActor?.hide();
+        metaWindow.get_compositor_private()?.hide();
+    }
+
     removeFloating(metaWindow) {
         let i = this._floating.indexOf(metaWindow);
         if (i === -1)
             return false;
+        delete metaWindow._paperwmAttachedTo;
         this._floating.splice(i, 1);
         // this.actor.remove_child(metaWindow.clone);
         Utils.actor_remove_child(this.actor, metaWindow.clone);
@@ -1421,7 +1443,7 @@ export class Space extends Array {
             showWindow(w);
         });
 
-        this._floating.forEach(showWindow);
+        this._floating.forEach(w => this.showFloating(w));
 
         this.fixOverlays();
 
@@ -1487,6 +1509,12 @@ export class Space extends Array {
             let f = w.get_frame_rect();
             if (!animateWindow(w))
                 return;
+            // An attached panel would stay put while its window slides:
+            // hide it until moveDone (see trackAttached)
+            if (w._paperwmAttachedTo) {
+                w.clone.cloneActor.hide();
+                return;
+            }
             w.clone.x = f.x - this.monitor.x;
             w.clone.y = f.y - this.monitor.y;
         });
@@ -2247,7 +2275,9 @@ border-radius: ${borderWidth}px;
     }
 
     destroy() {
-        this.getWindows().forEach(w => {
+        // floating windows too: those not in the tab list (e.g. attached
+        // panels) are not cleaned up on the next enable
+        [...this.getWindows(), ...this._floating].forEach(w => {
             removePaperWMFlags(w);
         });
         this.signals.destroy();
@@ -3775,6 +3805,8 @@ export function removePaperWMFlags(w) {
     delete w._fullscreen_lock;
     delete w._fullscreen_above;
     delete w._last_layout_frame;
+    delete w._paperwmAttachedTo;
+    delete w._paperwmMovedAt;
 }
 
 export function addPositionHandler(metaWindow) {
@@ -3783,6 +3815,60 @@ export function addPositionHandler(metaWindow) {
     }
     signals.connect(metaWindow, 'position-changed', positionChangeHandler);
     metaWindow._positionHandlerAdded = true;
+}
+
+// How close (px) a panel must sit to its window's edge, and how soon (µs) after
+// the window moved it must follow, to count as attached (see trackAttached)
+const ATTACH_TOLERANCE = 4;
+const ATTACH_DELAY = 500 * 1000;
+
+/**
+ * Some apps keep a panel window flush against their main window's edge and move
+ * it along whenever the main window moves (the Android emulator's toolbar).
+ * The panel declares no parent Mutter knows of, so PaperWM floats it like any
+ * other window: when its tiled window was scrolled out of view (parked at the
+ * screen edge, see stack_margin), the panel followed it there and floated over
+ * whatever was shown. Recognize such a panel by its behavior: it moves, right
+ * after a tiled window of its space moved, to a spot flush against that
+ * window's left or right edge. Picture-in-picture windows, sharing bars and
+ * dialogs don't move with another window, and a window the user moves is
+ * never taken for a panel, even if dropped flush against a window that just
+ * moved. An attached panel is hidden while its window is out of view
+ * (Space.showFloating).
+ * @param {Meta.Window} metaWindow
+ */
+export function trackAttached(metaWindow) {
+    const space = spaces?.spaceOfWindow(metaWindow);
+    if (!space)
+        return;
+    const now = GLib.get_monotonic_time();
+    if (space.indexOf(metaWindow) !== -1) {
+        metaWindow._paperwmMovedAt = now;
+        return;
+    }
+    if (!space.isFloating(metaWindow))
+        return;
+
+    const f = metaWindow.get_frame_rect();
+    const flush = w => {
+        const p = w.get_frame_rect();
+        const near = (a, b) => Math.abs(a - b) <= ATTACH_TOLERANCE;
+        return (near(f.x, p.x + p.width) || near(f.x + f.width, p.x)) &&
+            f.y < p.y + p.height && p.y < f.y + f.height;
+    };
+    const grabbed = floatingMoveGrab === metaWindow || (inGrab && inGrab.window === metaWindow);
+    const followed = w => now - (w._paperwmMovedAt ?? 0) < ATTACH_DELAY;
+    const parent = !grabbed && space.getWindows().find(w => followed(w) && flush(w));
+    const was = metaWindow._paperwmAttachedTo;
+    if (parent)
+        metaWindow._paperwmAttachedTo = parent;
+    // Mutter keeps the panel on screen: next to a window at (or parked beyond)
+    // the screen edge it can't sit flush. Detach only on a move that doesn't
+    // follow the window's, e.g. by the user.
+    else if (was && !flush(was) && (grabbed || !followed(was)))
+        delete metaWindow._paperwmAttachedTo;
+    if (metaWindow._paperwmAttachedTo !== was && !space._isAnimating)
+        space.showFloating(metaWindow);
 }
 
 export function addResizeHandler(metaWindow) {
@@ -3798,6 +3884,8 @@ export function addResizeHandler(metaWindow) {
 }
 
 export function positionChangeHandler(metaWindow) {
+    trackAttached(metaWindow);
+
     // don't update saved position if fullscreen
     if (metaWindow.fullscreen || metaWindow?._fullscreen_lock) {
         return;
@@ -4690,6 +4778,7 @@ export function grabBegin(metaWindow, type) {
     case Meta.GrabOp.MOVING:
     case Meta.GrabOp.MOVING_UNCONSTRAINED: // introduced in Gnome 44
         if (!isTiled(metaWindow)) {
+            floatingMoveGrab = metaWindow;
             return;
         }
 
@@ -4726,6 +4815,7 @@ export function grabBegin(metaWindow, type) {
 }
 
 export function grabEnd(_metaWindow, _type) {
+    floatingMoveGrab = null;
     if (!inGrab || inGrab.dnd || inGrab.grabbed)
         return;
 
