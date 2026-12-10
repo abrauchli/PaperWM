@@ -41,6 +41,18 @@ class MultiMonitorTest(ShellTestCase):
         self.assertGreater(w['frame'][3], wa[3] - 100)
         self.shell.assert_sane(state)
 
+    # The window menu's "Move to Monitor Right" calls move_to_monitor(): the
+    # tiled window used to snap straight back (Space's position-changed guard)
+    def test_move_to_monitor_moves_tiled_window(self):
+        a = self.shell.open_window()
+        self.shell.wait_settled()
+        self.shell.eval(f'W({a}).move_to_monitor(1)')
+        state = self.shell.wait_settled()
+        w, space = self.assert_on_monitor_space(state, a, 1)
+        m1 = self.shell.monitor(1)['rect']
+        self.assertGreaterEqual(w['frame'][0], m1[0], 'window not on monitor 1')
+        self.shell.assert_sane(state)
+
     # 239a726: clip, selection, position bar and position watcher with fullscreen (X11 path)
     def test_fullscreen_x11_on_second_monitor(self):
         a = self.shell.open_window(x11=True)

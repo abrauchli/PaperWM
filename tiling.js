@@ -2742,33 +2742,43 @@ export const Spaces = class Spaces extends Map {
         if (warp) {
             Utils.warpPointerToMonitor(newMonitor);
         }
-        let space = this.monitors.get(newMonitor);
-
         if (move && focus) {
-            let metaWindow = focus.get_transient_for() || focus;
-
-            if (currentSpace && currentSpace.indexOf(metaWindow) !== -1) {
-                currentSpace.removeWindow(metaWindow);
-                metaWindow.foreach_transient(t => {
-                    currentSpace.removeWindow(t);
-                });
-            } else {
-                metaWindow.move_to_monitor(newMonitor.index);
-            }
-            metaWindow.foreach_transient(t => {
-                t.move_to_monitor(newMonitor.index);
-            });
-            if (space) {
-                metaWindow.change_workspace(space.workspace);
-                metaWindow.foreach_transient(t => {
-                    space.addFloating(t);
-                });
-                space.activateWithFocus(focus, false, false);
-            } else {
-                metaWindow.move_to_monitor(newMonitor.index);
-            }
+            this.moveWindowToMonitor(focus, newMonitor, currentSpace);
         } else {
-            space.activate(false, false);
+            this.monitors.get(newMonitor).activate(false, false);
+        }
+    }
+
+    /**
+     * Move a window (with its transients) into the space shown on another
+     * monitor, and focus it there.
+     * @param {Meta.Window} focus
+     * @param {Monitor} newMonitor
+     * @param {Space} currentSpace the space to take it from
+     */
+    moveWindowToMonitor(focus, newMonitor, currentSpace = this.spaceOfWindow(focus)) {
+        let space = this.monitors.get(newMonitor);
+        let metaWindow = focus.get_transient_for() || focus;
+
+        if (currentSpace && currentSpace.indexOf(metaWindow) !== -1) {
+            currentSpace.removeWindow(metaWindow);
+            metaWindow.foreach_transient(t => {
+                currentSpace.removeWindow(t);
+            });
+        } else {
+            metaWindow.move_to_monitor(newMonitor.index);
+        }
+        metaWindow.foreach_transient(t => {
+            t.move_to_monitor(newMonitor.index);
+        });
+        if (space) {
+            metaWindow.change_workspace(space.workspace);
+            metaWindow.foreach_transient(t => {
+                space.addFloating(t);
+            });
+            space.activateWithFocus(focus, false, false);
+        } else {
+            metaWindow.move_to_monitor(newMonitor.index);
         }
     }
 

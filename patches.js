@@ -490,6 +490,24 @@ export function setupOverrides() {
 
         saved.call(this, instantly);
     });
+
+    /**
+     * The window menu's "Move to Monitor …" items call move_to_monitor(). That
+     * only moves the frame: a tiled window stays in its space, whose layout
+     * puts it straight back. Move it into the space the target monitor shows.
+     */
+    registerOverridePrototype(Meta.Window, 'move_to_monitor', function(monitorIndex) {
+        const saved = getSavedPrototype(Meta.Window, 'move_to_monitor');
+        const spaces = Tiling?.spaces;
+        const space = spaces?.spaceOfWindow(this);
+        const monitor = Main.layoutManager.monitors[monitorIndex];
+        if (space && monitor && space.monitor !== monitor &&
+            space.indexOf(this) !== -1 && spaces.monitors.get(monitor)) {
+            spaces.moveWindowToMonitor(this, monitor, space);
+            return;
+        }
+        saved.call(this, monitorIndex);
+    });
 }
 
 /**
