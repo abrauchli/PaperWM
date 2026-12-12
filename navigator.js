@@ -72,7 +72,8 @@ class ActionDispatcher {
 
     constructor() {
         console.debug("#dispatch", "created");
-        this.signals = new Utils.Signals();
+        this._keyPressId = null;
+        this._keyReleaseId = null;
         this.actor = Tiling.spaces.spaceContainer;
         this.actor.reactive = true;
         this.navigator = getNavigator();
@@ -88,8 +89,8 @@ class ActionDispatcher {
             throw new Error('Could not grab modal');
         }
 
-        this.signals.connect(this.actor, 'key-press-event', this._keyPressEvent.bind(this));
-        this.signals.connect(this.actor, 'key-release-event', this._keyReleaseEvent.bind(this));
+        this._keyPressId = this.actor.connect('key-press-event', this._keyPressEvent.bind(this));
+        this._keyReleaseId = this.actor.connect('key-release-event', this._keyReleaseEvent.bind(this));
 
         this.keyPressCallbacks = [];
         this.keyReleaseCallbacks = [];
@@ -280,8 +281,14 @@ class ActionDispatcher {
         }
 
         this.actor.reactive = false;
-        this.signals.destroy();
-        this.signals = null;
+        if (this._keyPressId) {
+            this.actor.disconnect(this._keyPressId);
+            this._keyPressId = null;
+        }
+        if (this._keyReleaseId) {
+            this.actor.disconnect(this._keyReleaseId);
+            this._keyReleaseId = null;
+        }
         // We have already destroyed the navigator
         getNavigator().destroy();
         dispatcher = null;
