@@ -1723,10 +1723,12 @@ border-radius: ${borderWidth}px;
         this._pendingBackground = newMetaBackground;
 
         const applyTransition = () => {
-            if (this._pendingBackground !== newMetaBackground) return;
+            if (this._pendingBackground !== newMetaBackground)
+                return;
             this._pendingBackground = null;
 
-            if (!this.background) return; // space was destroyed while loading
+            if (!this.background)
+                return; // space was destroyed while loading
 
             const oldMetaBackground = this.metaBackground;
 
