@@ -372,7 +372,9 @@ class NavigatorClass {
                 opacity: 0,
                 onComplete: () => {
                     // global.stage.remove_child(this.takeHint);
-                    Utils.actor_remove_child(global.stage, this.takeHint);
+                    if (this.takeHint) {
+                        Utils.actor_remove_child(global.stage, this.takeHint);
+                    }
                 },
             });
         }
@@ -392,6 +394,11 @@ class NavigatorClass {
     }
 
     destroy() {
+        if (this.takeHint) {
+            this.takeHint.destroy();
+            this.takeHint = null;
+        }
+
         this.minimaps.forEach(m => {
             if (typeof  m === 'number') {
                 Utils.timeout_remove(m);
