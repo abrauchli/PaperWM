@@ -18,9 +18,9 @@ function setCursorGrabbing(cursorType) {
     if (Utils.version[0] >= 50) {
         global.stage.set_cursor_type(cursorType ? Clutter.CursorType.GRABBING : Clutter.CursorType.DEFAULT);
     } else if (Utils.version[0] >= 48) {
-        global.display.set_cursor(cursorType ? Meta.Cursor.GRABBING : Meta.Cursor.DEFAULT)
+        global.display.set_cursor(cursorType ? Meta.Cursor.GRABBING : Meta.Cursor.DEFAULT);
     } else {
-        global.display.set_cursor(cursorType ? Meta.Cursor.MOVE_OR_RESIZE_WINDOW : Meta.Cursor.DEFAULT)
+        global.display.set_cursor(cursorType ? Meta.Cursor.MOVE_OR_RESIZE_WINDOW : Meta.Cursor.DEFAULT);
     }
 }
 
@@ -574,7 +574,7 @@ export class MoveGrab {
         Utils.later_add(Meta.LaterType.IDLE, () => {
             if (!global.display.end_grab_op && this.wasTiled) {
                 let time = Clutter.get_current_event_time();
-                
+
                 // Fakes an 'Escape' keypress to break Mutter's Wayland grab (works for both Touch and Pointer)
                 getVirtualKeyboard().notify_keyval(time, Clutter.KEY_Escape, Clutter.KeyState.PRESSED);
                 getVirtualKeyboard().notify_keyval(time, Clutter.KEY_Escape, Clutter.KeyState.RELEASED);
