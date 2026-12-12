@@ -329,6 +329,7 @@ export class StackOverlay {
                             this._activateTarget();
                         }
                         this.activatePreviewTimeout = null;
+                        return GLib.SOURCE_REMOVE;
                     });
             }
 
