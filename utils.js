@@ -114,9 +114,9 @@ export const DispatcherMode = { NONE: 0, POINTER: 1, KEYBOARD: 2 };
 
 export function is_wayland_compositor() {
     if (typeof Meta.is_wayland_compositor === 'function')
-        return Meta.is_wayland_compositor()
+        return Meta.is_wayland_compositor();
 
-    return true // GNOME 50+ is always a Wayland compositor
+    return true; // GNOME 50+ is always a Wayland compositor
 }
 
 /**
