@@ -582,6 +582,20 @@ export class Signals extends Map {
     }
 }
 
+const EASE_CONTROL_PARAMS = new Set([
+    'duration',
+    'delay',
+    'mode',
+    'repeatCount',
+    'autoReverse',
+    'animationRequired',
+    'onComplete',
+    'onStopped',
+    'onCompleteScope',
+    'onStoppedScope',
+    'transition',
+]);
+
 /**
  * Note the name 'Tweener' used previously was just a legacy name, we're actually using
  * Widget.ease here.  This was renamed to avoid confusion with the deprecated `Tweener`
@@ -603,16 +617,117 @@ export let Easer = {
     ANIMATION_INSTANT_TIME: 0.0001,
 
     addEase(actor, params) {
-        if (params.time) {
-            params.duration = this._safeDuration(params.time, params.instant);
-            delete params.time;
+        const easeParams = { ...params };
+        if (easeParams.time) {
+            easeParams.duration = this._safeDuration(easeParams.time, easeParams.instant);
+        } else if (easeParams.instant === true) {
+            easeParams.duration = this._safeDuration(0, true);
+        }
+        delete easeParams.time;
+        delete easeParams.instant;
+        delete easeParams.transition;
+
+        if (!easeParams.mode) {
+            easeParams.mode = Clutter.AnimationMode.EASE_IN_OUT_QUAD;
         }
 
-        if (!params.mode) {
-            params.mode = Clutter.AnimationMode.EASE_IN_OUT_QUAD;
+        const { onComplete, onStopped } = easeParams;
+        if (!onComplete && !onStopped) {
+            actor.ease(easeParams);
+            return;
         }
 
-        actor.ease(params);
+        delete easeParams.onComplete;
+        delete easeParams.onStopped;
+
+        const animatedProps = Object.keys(easeParams)
+            .filter(p => !EASE_CONTROL_PARAMS.has(p))
+            .map(p => p.replaceAll('_', '-'));
+
+        actor.ease(easeParams);
+
+        // GNOME Shell's actor.ease() only attaches completion callbacks to the
+        // first property transition. On GNOME 51 / Clutter, when easing
+        // multiple properties (e.g. x/y or x/y/scale), the first transition can
+        // emit 'stopped' before sibling transitions apply their final values or
+        // are removed from the actor. Wait until all transitions from this ease
+        // have settled before invoking callbacks.
+        const transitions = animatedProps
+            .map(p => actor.get_transition(p))
+            .filter(t => t !== null);
+
+        if (transitions.length === 0) {
+            onComplete?.();
+            onStopped?.(true);
+            return;
+        }
+
+        const pending = new Set(transitions);
+        let allFinished = true;
+        const handlerIds = [];
+        let actorRemovedId = 0;
+        let actorDestroyId = 0;
+
+        const cleanup = () => {
+            for (const [t, id] of handlerIds) {
+                try {
+                    t.disconnect(id);
+                } catch {
+                    // Transition may already be disposed
+                }
+            }
+            handlerIds.length = 0;
+            if (actorRemovedId) {
+                try {
+                    actor.disconnect(actorRemovedId);
+                } catch {
+                    // Actor may already be disposed
+                }
+                actorRemovedId = 0;
+            }
+            if (actorDestroyId) {
+                try {
+                    actor.disconnect(actorDestroyId);
+                } catch {
+                    // Actor may already be disposed
+                }
+                actorDestroyId = 0;
+            }
+        };
+
+        const finish = () => {
+            cleanup();
+            if (allFinished)
+                onComplete?.();
+            onStopped?.(allFinished);
+        };
+
+        const settle = (transition, finished) => {
+            if (!pending.delete(transition))
+                return;
+            if (!finished)
+                allFinished = false;
+            if (pending.size === 0)
+                finish();
+        };
+
+        transitions.forEach(transition => {
+            const id = transition.connect('stopped', (_t, finished) => {
+                settle(transition, finished);
+            });
+            handlerIds.push([transition, id]);
+        });
+
+        actorRemovedId = actor.connect('transition-removed', (_a, removed, finished) => {
+            settle(removed, finished);
+        });
+        actorDestroyId = actor.connect('destroy', () => {
+            if (pending.size === 0)
+                return;
+            pending.clear();
+            allFinished = false;
+            finish();
+        });
     },
 
     /**
