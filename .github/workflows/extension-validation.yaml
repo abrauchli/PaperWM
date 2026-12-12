@@ -143,4 +143,9 @@ jobs:
           node-version: "22"
 
       - name: Run ESLint on extension JavaScript files
-        run: npx --yes eslint@8 --ignore-pattern virtTiling.js *.js
+        run: >-
+          npx --yes eslint@8
+          --ignore-pattern virtTiling.js
+          --ignore-pattern 'config/**'
+          --ignore-pattern 'examples/**'
+          .
