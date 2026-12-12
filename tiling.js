@@ -781,7 +781,7 @@ export class Space extends Array {
                 this.targetX = min + Math.round((workArea.width - width) / 2);
             } else if (this.targetX + width < min + workArea.width) {
                 this.targetX = min + workArea.width - width;
-            } else if (this.targetX > workArea.min) {
+            } else if (this.targetX > min) {
                 this.targetX = workArea.x;
             }
             Easer.addEase(this.cloneContainer,
