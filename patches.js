@@ -575,6 +575,10 @@ export function setupActions() {
      * In particular the 3-finger hold + tap can randomly activate a minimized
      * window when tapping after a 3-finger swipe
      */
+    if (!WindowManager.AppSwitchAction) {
+        actions = [];
+        return;
+    }
     // eslint-disable-next-line array-callback-return
     actions = global.stage.get_actions().filter(a => {
         switch (a.constructor) {
