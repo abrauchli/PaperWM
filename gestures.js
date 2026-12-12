@@ -326,9 +326,10 @@ export function horizontalTouchScroll(_actor, event) {
         dxs = [];
         dts = [];
         sdx = null;
+        const walked = walk;
         walk = 0;
         this.hState = Clutter.TouchpadGesturePhase.END;
-        if (walk < 20)
+        if (walked < 20)
             return Clutter.EVENT_PROPAGATE; // Don't steal non-swipe events
         else
             return Clutter.EVENT_STOP;
