@@ -741,6 +741,7 @@ class BackgroundSource {
     destroy() {
         const monitorManager = global.backend.get_monitor_manager();
         monitorManager.disconnect(this._monitorsChangedId);
+        this._monitorsChangedId = null;
 
         for (let monitorIndex in this._backgrounds) {
             let background = this._backgrounds[monitorIndex];
@@ -749,6 +750,8 @@ class BackgroundSource {
         }
 
         this._backgrounds = null;
+        this._settings = null;
+        this._interfaceSettings = null;
     }
 }
 
