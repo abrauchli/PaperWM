@@ -17,7 +17,6 @@ RESOURCE_FILES = $(wildcard resources/*)
 
 RELEASE_FILES = $(JS_FILES) $(UI_FILES) $(RESOURCE_FILES) \
 				$(CONFIG_FILES) $(GSCHEMA_FILES) \
-				schemas/gschemas.compiled \
 				metadata.json \
 				stylesheet.css \
 				LICENSE
@@ -33,7 +32,7 @@ endif
 SHELL=/bin/bash
 
 ## Update compiled files
-all: $(RELEASE_FILES)
+all: $(RELEASE_FILES) schemas/gschemas.compiled
 
 ## Install PaperWM on this system
 install: schemas/gschemas.compiled
