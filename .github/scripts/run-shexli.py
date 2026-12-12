@@ -49,18 +49,44 @@ def _format_location(evidence: Evidence) -> str:
     return evidence.path
 
 
-def _print_text_report(result: AnalysisResult) -> None:
-    counts = Counter(f.severity for f in result.findings)
+def _is_ignored(finding: Finding, ignore_specs: list[tuple[str, str | None]]) -> bool:
+    for rule_id, path_filter in ignore_specs:
+        if finding.rule_id != rule_id:
+            continue
+        if path_filter is None:
+            return True
+        if finding.evidence and all(ev.path == path_filter for ev in finding.evidence):
+            return True
+    return False
+
+
+def _parse_ignore_spec(raw: str) -> tuple[str, str | None]:
+    if ":" in raw:
+        rule_id, path_filter = raw.split(":", 1)
+        return rule_id.strip(), path_filter.strip()
+    return raw.strip(), None
+
+
+def _print_text_report(
+    result: AnalysisResult,
+    ignored_indices: set[int],
+) -> None:
+    active_findings = [
+        f for idx, f in enumerate(result.findings) if idx not in ignored_indices
+    ]
+    counts = Counter(f.severity for f in active_findings)
     print(
         f"shexli: {result.summary.get('status')} "
-        f"({len(result.findings)} findings: "
+        f"({len(active_findings)} active findings: "
         f"{counts.get('error', 0)} error, "
         f"{counts.get('warning', 0)} warning, "
-        f"{counts.get('manual_review', 0)} manual_review)"
+        f"{counts.get('manual_review', 0)} manual_review; "
+        f"{len(ignored_indices)} ignored)"
     )
-    for finding in result.findings:
+    for idx, finding in enumerate(result.findings):
+        tag = " [ignored]" if idx in ignored_indices else ""
         print()
-        print(f"{finding.rule_id}  {finding.severity}")
+        print(f"{finding.rule_id}  {finding.severity}{tag}")
         print(finding.message)
         if finding.evidence:
             primary = finding.evidence[0]
@@ -79,10 +105,15 @@ def _print_text_report(result: AnalysisResult) -> None:
             print(f"  = help: {finding.source_url}")
 
 
-def _emit_gha_annotations(result: AnalysisResult) -> None:
+def _emit_gha_annotations(
+    result: AnalysisResult,
+    ignored_indices: set[int],
+) -> None:
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
-    for finding in result.findings:
+    for idx, finding in enumerate(result.findings):
+        if idx in ignored_indices:
+            continue
         level = {
             "error": "error",
             "warning": "warning",
@@ -105,21 +136,29 @@ def _emit_gha_annotations(result: AnalysisResult) -> None:
         print(f"::{level} {','.join(props)}::{_escape_gha_data(msg)}")
 
 
-def _write_step_summary(result: AnalysisResult, fail_on: str) -> None:
+def _write_step_summary(
+    result: AnalysisResult,
+    fail_on: str,
+    ignored_indices: set[int],
+) -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
         return
 
-    counts = Counter(f.severity for f in result.findings)
+    active_findings = [
+        f for idx, f in enumerate(result.findings) if idx not in ignored_indices
+    ]
+    counts = Counter(f.severity for f in active_findings)
     lines = [
         "### GNOME EGO Static Analysis (`shexli`)",
         "",
         f"- **Spec version:** `{result.spec_version}`",
         f"- **Status:** `{result.summary.get('status')}`",
-        f"- **Findings:** {len(result.findings)} "
+        f"- **Active findings:** {len(active_findings)} "
         f"({counts.get('error', 0)} error, "
         f"{counts.get('warning', 0)} warning, "
         f"{counts.get('manual_review', 0)} manual review)",
+        f"- **Ignored known false positives:** {len(ignored_indices)}",
         f"- **Fail threshold:** `{fail_on}`",
         "",
     ]
@@ -130,16 +169,21 @@ def _write_step_summary(result: AnalysisResult, fail_on: str) -> None:
                 "|------|----------|----------|---------|",
             ]
         )
-        for finding in result.findings:
+        for idx, finding in enumerate(result.findings):
             loc = _format_location(finding.evidence[0]) if finding.evidence else "—"
             rule_cell = (
                 f"[{finding.rule_id}]({finding.source_url})"
                 if finding.source_url
                 else finding.rule_id
             )
+            sev_cell = (
+                f"`{finding.severity}` (ignored)"
+                if idx in ignored_indices
+                else f"`{finding.severity}`"
+            )
             msg = finding.message.replace("|", "\\|").replace("\n", " ")
             lines.append(
-                f"| {rule_cell} | `{finding.severity}` | `{loc}` | {msg} |"
+                f"| {rule_cell} | {sev_cell} | `{loc}` | {msg} |"
             )
         lines.append("")
 
@@ -168,6 +212,13 @@ def main() -> int:
         default="error",
         help="Minimum finding severity that causes a non-zero exit code (default: error)",
     )
+    parser.add_argument(
+        "--ignore-rule",
+        action="append",
+        default=[],
+        metavar="RULE_ID[:PATH]",
+        help="Ignore known false-positive findings for a rule (optionally scoped to a path)",
+    )
     args = parser.parse_args()
 
     result = analyze_path(
@@ -184,12 +235,21 @@ def main() -> int:
             encoding="utf-8",
         )
 
-    _print_text_report(result)
-    _emit_gha_annotations(result)
-    _write_step_summary(result, args.fail_on)
+    ignore_specs = [_parse_ignore_spec(spec) for spec in args.ignore_rule]
+    ignored_indices = {
+        idx
+        for idx, finding in enumerate(result.findings)
+        if _is_ignored(finding, ignore_specs)
+    }
+
+    _print_text_report(result, ignored_indices)
+    _emit_gha_annotations(result, ignored_indices)
+    _write_step_summary(result, args.fail_on, ignored_indices)
 
     blocking = [
-        f for f in result.findings if f.severity in SEVERITY_LEVELS[args.fail_on]
+        f
+        for idx, f in enumerate(result.findings)
+        if idx not in ignored_indices and f.severity in SEVERITY_LEVELS[args.fail_on]
     ]
     if blocking:
         print(

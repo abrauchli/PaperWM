@@ -108,9 +108,18 @@ jobs:
 
       - name: Run shexli static analysis on release archive
         run: |
+          # Scoped ignores for verified shexli 0.2.1 false positives:
+          # - EGO-M-004: shexli 0.2.1 hardcodes major > 50, but GNOME 51 is released and supported.
+          # - EGO-P-002: org.gnome.shell.extensions.paperwm.workspace is a relocatable GSettings
+          #              schema (GLib forbids declaring a fixed path on relocatable schemas).
+          # - EGO-C49-004: tiling.js guards metaWindow.get_maximized() behind runtime checks for
+          #                is_maximized() / get_maximize_flags() for GNOME 45-48 compatibility.
           python3 .github/scripts/run-shexli.py \
             paperwm@paperwm.github.com.zip \
             --json-out shexli-report.json \
+            --ignore-rule EGO-M-004:metadata.json \
+            --ignore-rule EGO-P-002:schemas/org.gnome.shell.extensions.paperwm.workspace.gschema.xml \
+            --ignore-rule EGO-C49-004:tiling.js \
             --fail-on error
 
       - name: Upload shexli JSON report
