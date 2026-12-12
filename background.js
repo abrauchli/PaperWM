@@ -694,7 +694,7 @@ class BackgroundSource {
         // instead we rely on Background to watch those
         // and emit 'bg-changed' at the right time
 
-        if (this._overrideImage != null) {
+        if (this._overrideImage !== null) {
             file = Gio.File.new_for_path(this._overrideImage);
             style = GDesktopEnums.BackgroundStyle.ZOOM; // Hardcode
         } else {
@@ -714,7 +714,7 @@ class BackgroundSource {
         // they can have variants that depend on the aspect ratio and
         // size of the monitor; for other backgrounds we can use the
         // same background object for all monitors.
-        if (file == null || !file.get_basename().endsWith('.xml'))
+        if (file === null || !file.get_basename().endsWith('.xml'))
             monitorIndex = 0;
 
         if (!(monitorIndex in this._backgrounds)) {
