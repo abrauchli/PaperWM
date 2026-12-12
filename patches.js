@@ -549,6 +549,7 @@ export function restoreRuntimeDisables() {
             console.error(e);
         }
     });
+    runtimeDisables = [];
 }
 
 /**
