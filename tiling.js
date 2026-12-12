@@ -2895,7 +2895,7 @@ export const Spaces = class Spaces extends Map {
         return out;
     }
 
-    _animateToSpaceOrdered(toSpace, animate = true) {
+    _animateToSpaceOrdered(toSpace, animate = true, onComplete = null) {
         // Always show the topbar when using the workspace stack
         Topbar.fixTopBar();
 
@@ -2908,6 +2908,7 @@ export const Spaces = class Spaces extends Map {
         const scale = 1;
         const padding_percentage = 4;
         const to = monitorSpaces.indexOf(toSpace);
+        let completionScheduled = false;
         monitorSpaces.forEach((space, i) => {
             space.setMonitor(currentMonitor);
             space.startAnimate();
@@ -2921,10 +2922,15 @@ export const Spaces = class Spaces extends Map {
             let padding = (space.height * scale / 100) * padding_percentage;
             let y = ((space.height + padding) * (i - to)) * scale;
             if (animate) {
-                Easer.addEase(space.actor, {
+                const params = {
                     time: Settings.prefs.animation_time,
                     y, scale_y: scale, scale_x: scale,
-                });
+                };
+                if (space === toSpace && onComplete) {
+                    params.onComplete = onComplete;
+                    completionScheduled = true;
+                }
+                Easer.addEase(space.actor, params);
             } else {
                 // Remove any lingering onComplete handlers from animateToSpace
                 Easer.removeEase(space.actor);
@@ -2939,6 +2945,10 @@ export const Spaces = class Spaces extends Map {
                 selected.clone.y = Main.panel.height + Settings.prefs.vertical_margin;
             }
         });
+
+        if (onComplete && !completionScheduled) {
+            onComplete();
+        }
     }
 
     initWorkspaceSequence() {
@@ -3270,19 +3280,7 @@ export const Spaces = class Spaces extends Map {
         };
 
         if (currentPreviewMode === PreviewMode.SEQUENTIAL) {
-            this._animateToSpaceOrdered(to, animate);
-            let t = to.actor.get_transition('y');
-            if (t) {
-                t.connect('stopped', (timeline, finished) => {
-                    if (finished) {
-                        onComplete();
-                    }
-                });
-            } else {
-                // When switching between monitors there's no animation we can
-                // connect to
-                onComplete();
-            }
+            this._animateToSpaceOrdered(to, animate, onComplete);
             return;
         }
 
