@@ -2039,7 +2039,15 @@ border-radius: ${borderWidth}px;
                 }
 
                 spaces.selectedSpace = this;
-                Navigator.finishNavigation();
+                if (Navigator.navigating) {
+                    Navigator.finishNavigation();
+                } else if (windowAtPoint) {
+                    if (windowAtPoint.has_focus()) {
+                        focus_handler(windowAtPoint);
+                    } else {
+                        Main.activateWindow(windowAtPoint);
+                    }
+                }
             });
 
         // ensure this space is active if touched
@@ -5198,6 +5206,13 @@ export function activateWindowUnderCursor(metaWindow, space) {
     const mw = space?.getWindowAtPoint(x, y);
     if (mw) {
         ensureViewport(mw, space);
+        if (!Navigator.navigating) {
+            if (mw.has_focus()) {
+                focus_handler(mw);
+            } else {
+                Main.activateWindow(mw);
+            }
+        }
     }
 }
 
