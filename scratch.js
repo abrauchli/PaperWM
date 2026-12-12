@@ -148,7 +148,7 @@ export function toggle(metaWindow) {
     } else {
         makeScratch(metaWindow);
 
-        if (metaWindow.has_focus) {
+        if (metaWindow.has_focus()) {
             let space = Tiling.spaces.activeSpace;
             space.setSelectionInactive();
         }
