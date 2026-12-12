@@ -429,7 +429,7 @@ export class StackOverlay {
         this.target = mru.filter(w => column.includes(w))[0];
         let metaWindow = this.target;
         if (!metaWindow)
-            return;
+            return bail();
 
         let overlay = this.overlay;
         overlay.y = this.monitor.y + Main.layoutManager.panelBox.height + Settings.prefs.vertical_margin;
