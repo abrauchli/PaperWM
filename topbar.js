@@ -713,6 +713,10 @@ export const WorkspaceMenu = GObject.registerClass(
     class WorkspaceMenu extends panelMenu.Button {
         _init() {
             super._init(0.5, 'Workspace', false);
+            // GNOME 50+ panelMenu.Button attaches a ClickGesture that toggles
+            // the menu on press; disable it so WorkspaceMenu handles left-click
+            // (overview) and right-click (menu) in _onEvent.
+            this._clickGesture?.set_enabled(false);
 
             this.name = 'workspace-button';
 
@@ -841,7 +845,7 @@ export const WorkspaceMenu = GObject.registerClass(
         }
 
         vfunc_event(event) {
-            this._onEvent(null, event);
+            return this._onEvent(null, event);
         }
 
         // WorkspaceMenu.prototype._onOpenStateChanged = function
