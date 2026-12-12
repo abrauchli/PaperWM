@@ -18,7 +18,7 @@ try {
  */
 
 let Tracker;
-let CouldNotLaunch = Symbol();
+let CouldNotLaunch = Symbol('CouldNotLaunch');
 
 // Lookup table for custom handlers, keys being the app id
 export let customHandlers, customSpawnHandlers;
@@ -48,7 +48,7 @@ export function enable() {
 
     overrideWithFallback(
         Shell.App, "launch_action",
-        (fallback, app, name, ...args) => {
+        (fallback, app, name, ..._args) => {
             if (name === 'new-window')
                 return spawnWithFallback(fallback, app);
             else {
@@ -66,7 +66,7 @@ export function enable() {
 
     overrideWithFallback(
         DesktopAppInfo, "launch_action",
-        (fallback, appInfo, name, ...args) => {
+        (fallback, appInfo, name, ..._args) => {
             if (name === 'new-window')
                 return spawnWithFallback(fallback, appInfo.get_id());
             else {
@@ -88,7 +88,7 @@ export function launchFromWorkspaceDir(app, workspace = null) {
     }
     let dir = getWorkspaceDirectory(workspace);
     let cmd = app.app_info.get_commandline();
-    if (!cmd || dir == '') {
+    if (!cmd || dir === '') {
         throw CouldNotLaunch;
     }
 
