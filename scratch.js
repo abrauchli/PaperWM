@@ -8,12 +8,14 @@ import * as WindowMenu from 'resource:///org/gnome/shell/ui/windowMenu.js';
 import { Settings, Utils, Tiling, Topbar } from './imports.js';
 import { Easer } from './utils.js';
 
+const _ = s => s;
+
 let originalBuildMenu;
 let float, scratchFrame; // symbols used for expando properties on metawindow
 export function enable() {
     originalBuildMenu = WindowMenu.WindowMenu.prototype._buildMenu;
-    float = Symbol();
-    scratchFrame = Symbol();
+    float = Symbol('float');
+    scratchFrame = Symbol('scratchFrame');
     WindowMenu.WindowMenu.prototype._buildMenu =
         function (window) {
             let item;
@@ -195,7 +197,7 @@ export function show(top) {
     Topbar.fixTopBar();
 
     windows.slice().reverse()
-        .map(function(meta_window) {
+        .forEach(function(meta_window) {
             meta_window.unminimize();
             meta_window.make_above();
             meta_window.get_compositor_private().show();
@@ -208,7 +210,7 @@ export function show(top) {
 
 export function hide() {
     let windows = getScratchWindows();
-    windows.map(function(meta_window) {
+    windows.forEach(function(meta_window) {
         meta_window.minimize();
     });
 }
