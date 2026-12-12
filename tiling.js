@@ -757,7 +757,7 @@ export class Space extends Array {
                     fixPointAttempCount++;
                     continue;
                 } else {
-                    console.warn("Bail at fixpoint, max tries reached");
+                    console.debug("Bail at fixpoint, max tries reached");
                 }
             }
 
@@ -947,7 +947,7 @@ export class Space extends Array {
             // see https://github.com/paperwm/PaperWM/issues/769
             if (w._pos_mismatch_count &&
                 w._pos_mismatch_count > 1) {
-                console.warn(`clone/window position-changed recursive call: ${w.title}`);
+                console.debug(`clone/window position-changed recursive call: ${w.title}`);
                 return;
             }
 
@@ -2399,7 +2399,7 @@ export const Spaces = class Spaces extends Map {
                     this?.forEach(s => s.layout());
                 },
                 onContinue: called => {
-                    console.warn(`MONITORS_CHANGED: no primary monitor - 'layout' on spaces call ${called}`);
+                    console.debug(`MONITORS_CHANGED: no primary monitor - 'layout' on spaces call ${called}`);
                 },
                 onComplete: () => {
                     monitorChangeTimeout = null;
@@ -3563,7 +3563,7 @@ export function registerWindow(metaWindow) {
     if (metaWindow.clone) {
         // Can now happen when setting session-modes to "unlock-dialog" or
         // resetting gnome-shell in-place (e.g. on X11)
-        console.warn("window already registered", metaWindow.title);
+        console.debug("window already registered", metaWindow.title);
         return false;
     }
 
@@ -4236,7 +4236,7 @@ export function insertWindow(metaWindow, options = {}) {
                 `"${metaWindow?.title}" cannot be opened on workspace with index ${overwriteSpace} 
 (workspace not found). Opening on current workspace instead.`
             );
-            console.warn("#winprops", `overwriteSpace with index ${overwriteSpace} does not exist. \
+            console.debug("#winprops", `overwriteSpace with index ${overwriteSpace} does not exist. \
 Opening "${metaWindow?.title}" on current space.`);
         }
         else {
