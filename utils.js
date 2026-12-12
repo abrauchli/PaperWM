@@ -260,9 +260,7 @@ export function warpPointerToMonitor(monitor, params = { center: false, ripple: 
     }
 
     let [x, y] = global.get_pointer();
-    if (center) {
-        x -= monitor.x;
-        y -= monitor.y;
+    if (center || !currMonitor) {
         warpPointer(
             monitor.x + Math.floor(monitor.width / 2),
             monitor.y + Math.floor(monitor.height / 2),
