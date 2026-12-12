@@ -3536,7 +3536,7 @@ function isMaximizedHorizontal(metaWindow) {
     return metaWindow.get_maximized() === Meta.MaximizeFlags.Horizontal;
 }
 
-function unmaximize(metaWindow, flags) {
+function unmaximizeWindow(metaWindow, flags) {
     if (!metaWindow) {
         return false;
     }
@@ -3620,7 +3620,7 @@ export function registerWindow(metaWindow) {
 
     signals.connect(metaWindow, 'notify::maximized-horizontally', metaWindow => {
         if (Settings.prefs.maximize_within_tiling && isMaximized(metaWindow)) {
-            unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+            unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
 
             // restore last layout frame
             if (metaWindow._last_layout_frame) {
@@ -4284,7 +4284,7 @@ Opening "${metaWindow?.title}" on current space.`);
 
     metaWindow.unmake_above();
     if (isMaximized(metaWindow)) {
-        unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+        unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
         toggleMaximizeHorizontally(metaWindow);
     }
 
@@ -4923,7 +4923,7 @@ export function toggleMaximizeHorizontally(metaWindow) {
 
     if (isMaximized(metaWindow)) {
         // ASSUMPTION: MaximizeFlags.HORIZONTALLY is not used
-        unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+        unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
         metaWindow.unmaximizedRect = null;
         return;
     }
@@ -4969,7 +4969,7 @@ export function resizeHInc(metaWindow) {
     let targetY = frame.y;
 
     if (isMaximized(metaWindow)) {
-        unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+        unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
     }
 
     // Space.layout will ensure the window is moved if necessary
@@ -4990,7 +4990,7 @@ export function resizeHDec(metaWindow) {
     let targetY = frame.y;
 
     if (isMaximized(metaWindow)) {
-        unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+        unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
     }
 
     // Space.layout will ensure the window is moved if necessary
@@ -5010,7 +5010,7 @@ export function resizeWInc(metaWindow) {
     let targetX = frame.x;
 
     if (isMaximized(metaWindow)) {
-        unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+        unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
     }
 
     // Space.layout will ensure the window is moved if necessary
@@ -5031,7 +5031,7 @@ export function resizeWDec(metaWindow) {
     let targetX = frame.x;
 
     if (isMaximized(metaWindow)) {
-        unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+        unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
     }
 
     // Space.layout will ensure the window is moved if necessary
@@ -5085,7 +5085,7 @@ export function cycleWindowWidthDirection(metaWindow, direction) {
     }
 
     if (isMaximized(metaWindow)) {
-        unmaximize(metaWindow, Meta.MaximizeFlags.BOTH);
+        unmaximizeWindow(metaWindow, Meta.MaximizeFlags.BOTH);
     }
 
     // Space.layout will ensure the window is moved if necessary
