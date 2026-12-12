@@ -83,13 +83,16 @@ export class WorkspaceSettings {
         let list = this.getListUUID();
         let settings = list.map(this.getWorkspaceSettingsByUUID);
         return Lib.zip(list, settings, settings.map(s => s.get_string('name')))
-            .filter(([uuid, s, name]) => name.match(regex));
+            .filter(([_uuid, _s, name]) => name.match(regex));
     }
 
     /** Only used for debugging/development atm. */
     deleteWorkspaceSettingsByName(regex, dryrun = true) {
         let out = "";
-        function rprint(...args) { console.debug(...args); out += `${args.join(" ")}\n`; }
+        function rprint(...args) {
+            console.debug(...args);
+            out += `${args.join(" ")}\n`;
+        }
         let n = global.workspace_manager.get_n_workspaces();
         for (let [uuid, s, name] of this.findWorkspaceSettingsByName(regex)) {
             let index = s.get_int('index');
