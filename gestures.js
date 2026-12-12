@@ -321,7 +321,7 @@ export function horizontalTouchScroll(_actor, event) {
         return Clutter.EVENT_PROPAGATE;
     }
     case Clutter.EventType.TOUCH_CANCEL:
-    case Clutter.EventType.TOUCH_END:
+    case Clutter.EventType.TOUCH_END: {
         done(this, event);
         dxs = [];
         dts = [];
@@ -333,6 +333,7 @@ export function horizontalTouchScroll(_actor, event) {
             return Clutter.EVENT_PROPAGATE; // Don't steal non-swipe events
         else
             return Clutter.EVENT_STOP;
+    }
     }
 }
 
@@ -613,5 +614,7 @@ export function endVertical() {
  */
 export function swipeTrackersEnable(option) {
     let enable = option ?? true;
-    Patches.swipeTrackers.forEach(t => t.enabled = enable);
+    Patches.swipeTrackers.forEach(t => {
+        t.enabled = enable;
+    });
 }
