@@ -69,6 +69,7 @@ export function multimonitorSupport() {
 }
 
 export function enableMultimonitorSupport() {
+    pointerWatch?.remove();
     pointerWatch = PointerWatcher.getPointerWatcher().addWatch(100,
         () => {
             // if overview return
