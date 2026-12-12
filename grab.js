@@ -346,10 +346,8 @@ export class MoveGrab {
         Utils.timeout_remove(dragDriftTimeout);
         dragDriftTimeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1, () => {
             const [px] = global.get_pointer();
-            if (xfunc(px)) {
-                return false;
-            }
-            if (space !== Tiling?.spaces?.activeSpace) {
+            if (xfunc(px) || space !== Tiling?.spaces?.activeSpace) {
+                dragDriftTimeout = null;
                 return false;
             }
             Gestures.update(space, dx, 1);
