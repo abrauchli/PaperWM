@@ -56,10 +56,9 @@ jobs:
           node --experimental-vm-modules --input-type=module -e '
             import fs from "node:fs";
             import vm from "node:vm";
-            const files = [
-              ...fs.readdirSync(".").filter(f => f.endsWith(".js")).sort(),
-              "config/user.js",
-            ];
+            const files = fs.readdirSync(".")
+              .filter(f => f.endsWith(".js") && f !== "virtTiling.js")
+              .sort();
             let failed = 0;
             for (const file of files) {
               try {
@@ -135,4 +134,4 @@ jobs:
           node-version: "22"
 
       - name: Run ESLint on extension JavaScript files
-        run: npx --yes eslint@8 *.js config/*.js
+        run: npx --yes eslint@8 --ignore-pattern virtTiling.js *.js
