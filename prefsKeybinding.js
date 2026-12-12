@@ -244,7 +244,7 @@ const Combo = GObject.registerClass({
         if (this.disabled) {
             return 0;
         } else if (!this._keycode) {
-            let [ok, key, mask] = this.acceleratorParse.accelerator_parse(this.keystr);
+            let [ok, key] = this.acceleratorParse.accelerator_parse(this.keystr);
 
             if (ok && key.length) {
                 return key;
@@ -569,7 +569,7 @@ export const KeybindingsModel = GObject.registerClass({
         this._model.splice(0, this._model.get_n_items(), bindings);
     }
 
-    _updateCollisions(position, removed, added) {
+    _updateCollisions(_position, _removed, _added) {
         let map = new Map();
         for (const binding of this._model) {
             for (const combo of binding.combos) {
@@ -957,7 +957,9 @@ const KeybindingsRow = GObject.registerClass({
             combo,
         });
         if (combo.placeholder) {
-            GLib.idle_add(0, () => { row.editing = true; });
+            GLib.idle_add(0, () => {
+                row.editing = true;
+            });
         }
         this.connect('notify::collisions', () => {
             row.collisions = this.collisions.get(combo.keystr) || [];
@@ -1019,10 +1021,6 @@ export const KeybindingsPane = GObject.registerClass({
         'listbox',
     ],
 }, class KeybindingsPane extends Gtk.Box {
-    _init(params = {}) {
-        super._init(params);
-    }
-
     init(extension) {
         this._settings = extension.getSettings(KEYBINDINGS_KEY);
         this.acceleratorParse = new AcceleratorParse();
@@ -1099,7 +1097,7 @@ export const KeybindingsPane = GObject.registerClass({
         }
     }
 
-    _onSetHeader(row, before, data) {
+    _onSetHeader(row, before, _data) {
         const header = row.get_header();
         if (!before || before.keybinding.section !== row.keybinding.section) {
             if (!header || header instanceof Gtk.Separator) {
