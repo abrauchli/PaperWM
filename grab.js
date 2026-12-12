@@ -363,17 +363,19 @@ export class MoveGrab {
 
         // drift move
         const monitor = Utils.monitorAtPoint(gx, gy);
-        if (gx >= monitor.x && gx <= monitor.x + this.dragDriftPx) {
-            this._dragDrfit(
-                this.initialSpace,
-                -1 * Settings.prefs.drag_drift_speed, x => x > monitor.x + this.dragDriftPx
-            );
-        }
-        if (gx <= monitor.x + monitor.width && gx >= monitor.x + monitor.width - this.dragDriftPx) {
-            this._dragDrfit(
-                this.initialSpace,
-                Settings.prefs.drag_drift_speed, x => x < monitor.x + monitor.width - this.dragDriftPx
-            );
+        if (monitor) {
+            if (gx >= monitor.x && gx <= monitor.x + this.dragDriftPx) {
+                this._dragDrfit(
+                    this.initialSpace,
+                    -1 * Settings.prefs.drag_drift_speed, x => x > monitor.x + this.dragDriftPx
+                );
+            }
+            if (gx <= monitor.x + monitor.width && gx >= monitor.x + monitor.width - this.dragDriftPx) {
+                this._dragDrfit(
+                    this.initialSpace,
+                    Settings.prefs.drag_drift_speed, x => x < monitor.x + monitor.width - this.dragDriftPx
+                );
+            }
         }
 
         if (event.type() === Clutter.EventType.TOUCH_UPDATE) {
