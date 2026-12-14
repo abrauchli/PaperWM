@@ -41,6 +41,8 @@ you work.
 - `input.js` sends real pointer and keyboard events through Clutter virtual devices.
 - `client.py` opens GTK 4 windows (Wayland, or X11 with `x11=True`); `--dialog` opens a
   transient dialog on SIGUSR1.
+  `companion.py` opens a GTK 3 X11 window with an app-positioned side panel (like the
+  Android emulator's toolbar).
 - `load.js` puts PaperWM's live module instances in `globalThis.pwm`; `state.js` returns a
   JSON snapshot of monitors, spaces and windows plus `problems`, invariant checks for bugs
   fixed before. Both also work in a live session from Looking Glass.

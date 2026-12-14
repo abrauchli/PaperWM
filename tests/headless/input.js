@@ -4,6 +4,7 @@
 //   pwtest.moveTo(x, y)    stepped pointer motion to stage coordinates
 //   pwtest.drag(id, x, y, superDrag)   Super+drag a window's center to (x, y)
 //   pwtest.dnd(x0, y0, x1, y1)  press at (x0, y0), move to (x1, y1), release
+//   pwtest.pressPoint(id)  where drag() presses on window id
 //   pwtest.key(name, mods) press/release Clutter.KEY_<name> with modifier names
 //   pwtest.idle()          true when all queued input has been sent
 // Input goes through Clutter virtual devices, i.e. the same path as real devices
@@ -87,6 +88,16 @@
             return Math.abs(cx - x) <= 1 && Math.abs(cy - y) <= 1;
         }, 20, `the pointer to reach ${x},${y}`);
     };
+    // Mutter's grab op, also for floating windows (PaperWM sets inGrab only
+    // for tiled ones). Disconnected with the shell: tests never reload input.js.
+    let grabOp = false;
+    global.display.connect('grab-op-begin', () => {
+        grabOp = true;
+    });
+    global.display.connect('grab-op-end', () => {
+        grabOp = false;
+    });
+
     const waitMods = (mask, set) => push(() => !!(global.get_pointer()[2] & mask) === set, 20,
         `modifier ${mask} to be ${set ? 'pressed' : 'released'}`);
 
@@ -111,13 +122,24 @@
             return true;
         },
         error: null,
+        // Where drag() presses: the window's center, 200 px down at most
+        pressPoint(id) {
+            // Where PaperWM draws a tiled window: its clone. The frame rect can
+            // lag behind the clone until the space's moveDone. Floating windows
+            // are drawn by their own actor, at their frame.
+            const w = W(id);
+            let x, y, width, height;
+            if (pwm.Tiling.spaces.spaceOfWindow(w)?.indexOf(w) >= 0) {
+                [x, y] = w.clone.get_transformed_position();
+                [width, height] = w.clone.get_transformed_size();
+            } else {
+                ({ x, y, width, height } = w.get_frame_rect());
+            }
+            return [Math.round(x + width / 2), Math.round(y + Math.min(height / 2, 200))];
+        },
         drag(id, x, y, superDrag = true) {
             this.error = null;
-            // Press where PaperWM draws the window: its clone. The frame rect
-            // can lag behind the clone until the space's moveDone.
-            const [cx, cy] = W(id).clone.get_transformed_position();
-            const [cw, ch] = W(id).clone.get_transformed_size();
-            moveTo(Math.round(cx + cw / 2), Math.round(cy + Math.min(ch / 2, 200)));
+            moveTo(...this.pressPoint(id));
             if (superDrag) {
                 keyEvent('Super_L', true);
                 waitMods(Clutter.ModifierType.MOD4_MASK, true);
@@ -126,7 +148,7 @@
             // the press must have started the grab before we move
             let waited = 0;
             push(() => {
-                if (pwm.Tiling.inGrab)
+                if (pwm.Tiling.inGrab || grabOp)
                     return true;
                 if (++waited < 150)
                     return false;
@@ -165,6 +187,9 @@
         },
         idle() {
             return !running && queue.length === 0;
+        },
+        grabbing() {
+            return grabOp;
         },
         pointer() {
             return global.get_pointer().slice(0, 2);
