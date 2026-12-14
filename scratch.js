@@ -79,6 +79,10 @@ export function makeScratch(metaWindow) {
     }
 
     metaWindow[float] = true;
+    // The scratch layer owns "above" from now on: don't let the fullscreen
+    // handling drop it (on unfullscreen, or in removePaperWMFlags).
+    if (metaWindow.fullscreen)
+        metaWindow._fullscreen_above = true;
     metaWindow.make_above();
     metaWindow.stick();  // NB! Removes the window from the tiling (synchronously)
 
