@@ -152,6 +152,22 @@ class MultiMonitorTest(ShellTestCase):
             self.assertFalse(w['fullscreen'])
             self.shell.assert_sane(state)  # includes the stale-clip check
 
+    # remove_handler must not re-enable the position bar over a fullscreen window
+    def test_position_bar_stays_hidden_when_sibling_closes(self):
+        a = self.shell.open_window()
+        b = self.shell.open_window()
+        self.drag_to_monitor(b, 1)
+        self.drag_to_monitor(a, 1)
+        self.shell.eval(f'Main.activateWindow(W({a})); W({a}).make_fullscreen()')
+        state = self.shell.wait_settled()
+        _, space = self.assert_on_monitor_space(state, a, 1)
+        self.assertFalse(space['positionBar'])
+        self.shell.close_window(b)
+        state = self.shell.wait_settled()
+        _, space = self.assert_on_monitor_space(state, a, 1)
+        self.assertFalse(space['positionBar'], 'position bar came back over the fullscreen window')
+        self.shell.assert_sane(state)
+
     # the crash case: close a window on the other monitor, then drag
     def test_close_then_drag(self):
         a = self.shell.open_window()
@@ -166,11 +182,123 @@ class MultiMonitorTest(ShellTestCase):
         self.assert_on_monitor_space(state, b, 0)
         self.shell.assert_sane(state)
 
+    def stuck_spaces(self):
+        """Spaces on a monitor left in an animation (startAnimate without moveDone):
+        clips removed and their background tracked as chrome."""
+        return self.shell.eval('''[...pwm.Tiling.spaces.monitors.values()]
+            .filter(s => s._isAnimating ||
+                Main.layoutManager._trackedActors.some(a => a.actor === s.background))
+            .map(s => s.workspace.index())''')
+
+    # closing the overview only finished the active space's animation
+    def test_overview_finishes_every_monitor(self):
+        self.shell.open_window()
+        b = self.shell.open_window()
+        self.drag_to_monitor(b, 1)
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertEqual(self.stuck_spaces(), [], 'spaces left animating after the overview')
+        self.shell.assert_sane(state)
+
+    # safety nets for a window dropped on another monitor: build the stale state the old drop produced (tiled in
+    # monitor 1's space, still on workspace 0) and check what happens next.
+    def make_mismatch(self, wid):
+        self.shell.eval(f"""(() => {{
+            const w = W({wid});
+            const from = pwm.Tiling.spaces.spaceOfIndex(0);
+            const to = pwm.Tiling.spaces.spaceOfIndex(1);
+            from.removeWindow(w);
+            to.addWindow(w, to.length);
+            to.selectedWindow = w;
+            to.layout();
+            return true;
+        }})()""")
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == wid)
+        self.assertEqual((w['paperSpaces'], w['mutterWorkspace']), ([1], 0),
+                         'failed to construct the mismatch')
+        return state
+
+    def test_safety_net_resize_uses_tiling_space(self):
+        a = self.shell.open_window()
+        self.shell.open_window()  # keep workspace 0 non-empty
+        self.make_mismatch(a)
+        # a client-side resize must be laid out by the space tiling the window
+        self.shell.eval(f'(() => {{ const f = W({a}).get_frame_rect(); '
+                        f'W({a}).move_resize_frame(true, f.x, f.y, f.width, 300); return true; }})()')
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        wa = self.space_of_monitor(state, 1)['workArea']
+        self.assertGreater(w['frame'][3], wa[3] - 100, 'resize not re-laid out by its tiling space')
+        self.assertLessEqual(w['frame'][3], wa[3])
+
+    def test_safety_net_close_removes_from_tiling_space(self):
+        a = self.shell.open_window()
+        b = self.shell.open_window()
+        self.make_mismatch(a)
+        self.shell.close_window(a)
+        state = self.shell.wait_settled()
+        space = self.space_of_monitor(state, 1)
+        self.assertEqual(space['columns'], [], 'dead window left in the tiling space')
+        self.assertNotEqual(space['selection'], 'DISPOSED')
+        # this reparents monitor 1's selection widget: crashed before the fix
+        state = self.drag_to_monitor(b, 1)
+        self.assert_on_monitor_space(state, b, 1)
+        self.shell.assert_sane(state)
+
 
 class LockUnplugTest(ShellTestCase):
     """State restored by PaperWM after it was disabled for the lock screen."""
 
-    monitors = ((2560, 1440),)
+    monitors = ((2560, 1440),)  # monitor 1 is hot-plugged (and unplugged) per test
+
+    def test_unplug_fullscreen_window_while_locked(self):
+        vmon = self.shell.plug(1920, 1200)
+        a = self.shell.open_window()
+        m1 = self.shell.monitor(1)['rect']
+        self.shell.drag(a, m1[0] + m1[2] // 2, m1[1] + m1[3] // 2)
+        self.shell.eval(f'Main.activateWindow(W({a})); W({a}).make_fullscreen()')
+        self.shell.wait_until(f'W({a}).fullscreen && W({a}).is_above()')
+        self.shell.lock()
+        vmon.unplug()
+        self.shell.eval(f'W({a}).unmake_fullscreen()')  # e.g. the app leaves fullscreen
+        self.shell.unlock()
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertFalse(w['scratch'], 'window became a scratch window')
+        self.assertFalse(w['above'], 'stale fullscreen always-on-top survived')
+        self.assertEqual(len(w['paperSpaces']), 1, 'window not tiled')
+        self.assertEqual(w['mutterWorkspace'], w['paperSpaces'][0])
+        self.shell.assert_sane(state)
+
+    def test_minimized_while_locked_retiles_on_unminimize(self):
+        a = self.shell.open_window()
+        self.shell.open_window()
+        self.shell.lock()
+        self.shell.eval(f'W({a}).minimize()')
+        self.shell.unlock()
+        self.shell.wait_settled()
+        self.assertTrue(self.shell.eval(f'W({a})._tiled_on_minimize === true'))
+        self.shell.eval(f'W({a}).unminimize()')
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertEqual(w['paperSpaces'], [0], 'unminimized window did not return to the tiling')
+        self.shell.assert_sane(state)
+
+    def test_moved_to_other_workspace_while_locked(self):
+        a = self.shell.open_window()
+        self.shell.open_window()
+        self.shell.lock()
+        self.shell.eval(f'W({a}).change_workspace_by_index(1, false)')
+        self.shell.unlock()
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertEqual(w['paperSpaces'], [1], 'restored into its old space')
+        self.assertEqual(w['mutterWorkspace'], 1)
+        self.shell.assert_sane(state)
 
     def test_user_above_survives_lock(self):
         a = self.shell.open_window()
@@ -185,6 +313,66 @@ class LockUnplugTest(ShellTestCase):
         self.assertTrue(w['scratch'])
         self.assertEqual(w['paperSpaces'], [])
         self.shell.assert_sane(state)
+
+    # a fullscreen window moved to the scratch layer: the scratch layer, not the
+    # fullscreen handling, owns its always-on-top from then on
+    def test_fullscreen_scratch_survives_lock(self):
+        a = self.shell.open_window()
+        self.shell.open_window()
+        self.shell.eval(f'Main.activateWindow(W({a})); W({a}).make_fullscreen()')
+        self.shell.wait_until(f'W({a}).fullscreen && W({a}).is_above()')
+        self.shell.eval(f'pwm.Scratch.makeScratch(W({a}))')
+        self.shell.wait_until(f'W({a}).is_on_all_workspaces()')
+        self.shell.lock()
+        self.shell.unlock()
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertTrue(w['above'], 'scratch window lost its always-on-top')
+        self.assertTrue(w['scratch'], 'not restored as a scratch window')
+        self.assertEqual(w['paperSpaces'], [])
+        self.shell.assert_sane(state)
+
+        # leaving fullscreen must not drop the scratch layer's always-on-top
+        self.shell.eval(f'W({a}).unmake_fullscreen()')
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertFalse(w['fullscreen'])
+        self.assertTrue(w['above'], 'unfullscreen dropped the scratch window\'s always-on-top')
+        self.assertTrue(w['scratch'])
+        self.shell.assert_sane(state)
+
+    def minimize_moved_while_locked(self, src, dst):
+        """Tile a window on workspace `src`, then, while locked, move it to `dst`
+        and minimize it. Unminimizing it must return it to the tiling."""
+        a = self.shell.open_window()
+        self.shell.open_window()  # keeps both workspaces populated
+        self.shell.open_window()
+        others = [w for w in self.shell.state()['windows'] if w['id'] != a]
+        for wid, ws in ((a, src), (others[0]['id'], src), (others[1]['id'], dst)):
+            self.shell.eval(f'W({wid}).change_workspace_by_index({ws}, false)')
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertEqual(w['paperSpaces'], [src], 'failed to tile the window on its workspace')
+        self.shell.lock()
+        self.shell.eval(f'W({a}).change_workspace_by_index({dst}, false); W({a}).minimize()')
+        self.shell.unlock()
+        self.shell.wait_settled()
+        self.assertTrue(self.shell.eval(f'W({a})._tiled_on_minimize === true'),
+                        'minimized tiled window not marked to return to the tiling')
+        self.shell.eval(f'W({a}).unminimize()')
+        state = self.shell.wait_settled()
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertFalse(w['scratch'], 'unminimized window stayed a scratch window')
+        self.assertEqual(len(w['paperSpaces']), 1, 'unminimized window did not return to the tiling')
+        self.assertEqual(w['mutterWorkspace'], w['paperSpaces'][0])
+        self.shell.assert_sane(state)
+
+    # restore order: the destination's space is restored before the source's
+    def test_minimized_moved_to_earlier_workspace_while_locked(self):
+        self.minimize_moved_while_locked(1, 0)
+
+    def test_minimized_moved_to_later_workspace_while_locked(self):
+        self.minimize_moved_while_locked(0, 1)
 
 
 class DynamicWorkspacesTest(ShellTestCase):

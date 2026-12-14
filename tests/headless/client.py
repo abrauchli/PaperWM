@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Minimal normal top-level window for the headless tests (PaperWM floats dialogs).
 
-    client.py TITLE [WIDTH HEIGHT] [--dialog]
+    client.py TITLE [WIDTH HEIGHT] [--dialog] [--on-close=ignore|minimize]
 
 --dialog: on SIGUSR1, open a dialog titled TITLE-dialog (500x400), transient for
 the main window.
+--on-close: refuse close requests, as apps that ask for confirmation (and get
+cancelled) or hide on close do; `minimize` also minimizes the window.
 
 The backend (Wayland or X11) follows GDK_BACKEND set by the harness.
 """
@@ -17,6 +19,7 @@ from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 with_dialog = '--dialog' in sys.argv
+on_close = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--on-close=')), None)
 title = args[0]
 width, height = (int(args[1]), int(args[2])) if len(args) > 2 else (600, 400)
 
@@ -33,6 +36,12 @@ def activate(app):
     win = Gtk.ApplicationWindow(application=app, title=title)
     win.set_default_size(width, height)
     win.set_child(Gtk.Label(label=title))
+    if on_close:
+        def refuse(w):
+            if on_close == 'minimize':
+                w.minimize()
+            return True  # keep the window
+        win.connect('close-request', refuse)
     win.present()
     if with_dialog:
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, open_dialog, win)
