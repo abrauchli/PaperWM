@@ -391,7 +391,7 @@ class Shell:
                     script='client.py', args=()):
         """Start a test client window with a unique title; return its stable id once tiled.
 
-        `script` is the client in this directory (client.py by default), `args`
+        `script` is the client in this directory (client.py, companion.py), `args`
         extra arguments after TITLE WIDTH HEIGHT. `self.client_of[id]` is its process.
         """
         title = title or f'pwtest-{uuid.uuid4().hex[:6]}'
@@ -470,7 +470,8 @@ class Shell:
             last = cur
             time.sleep(0.15)
         self.eval(f'pwtest.drag({wid}, {to_x}, {to_y}, {json.dumps(super_drag)})')
-        self.wait_until('pwtest.idle() && !pwm.Tiling.inGrab', 15, msg='drag did not finish')
+        self.wait_until('pwtest.idle() && !pwm.Tiling.inGrab && !pwtest.grabbing()', 15,
+                        msg='drag did not finish')
         self._check_input(f'drag of window {wid}')
 
     def dnd(self, from_x, from_y, to_x, to_y):
