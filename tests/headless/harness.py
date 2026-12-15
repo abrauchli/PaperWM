@@ -487,7 +487,6 @@ class Shell:
         self.vmons.append(v)
         self.wait_until(f'Main.layoutManager.monitors.length > {before}', 15,
                         msg='virtual monitor did not appear')
-        v.plugged_count = before + 1
         self.wait_settled(quiet=0.5)
         return v
 
@@ -518,17 +517,20 @@ class _VirtualMonitor:
                                  env=env, log='vmon.log')
 
     def unplug(self, wait=True):
-        if self.proc.poll() is None:
-            self.proc.send_signal(signal.SIGTERM)
-            try:
-                self.proc.wait(5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
+        if self.proc.poll() is not None:
+            return  # gone already
+        # count now, not at plug time: other monitors may have come and gone since
+        before = self.shell.eval('Main.layoutManager.monitors.length') if wait else None
+        self.proc.send_signal(signal.SIGTERM)
+        try:
+            self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
         if wait:
             # Monitor count straight from the shell: state.js needs PaperWM enabled,
             # and unplugs are tested while it is disabled (locked).
             self.shell.wait_until(
-                f'Main.layoutManager.monitors.length < {self.plugged_count}', 10,
+                f'Main.layoutManager.monitors.length < {before}', 10,
                 msg='virtual monitor did not go away')
 
 

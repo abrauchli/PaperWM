@@ -11,14 +11,10 @@
     const rect = r => [r.x, r.y, r.width, r.height];
     const alive = w => !!w.get_compositor_private();
     const name = w => `${w.get_wm_class()}${alive(w) ? '' : '(DEAD)'}`;
-    const disposed = actor => {
-        try {
-            actor.get_parent();
-            return false;
-        } catch (e) {
-            return true;
-        }
-    };
+    // A call on a disposed object only logs a critical, it doesn't throw.
+    // GJS's own toString() (the shell overrides the actors') marks it.
+    const disposed = actor => /\((DISPOSED|FINALIZED)\)/.test(
+        imports.gi.GObject.Object.prototype.toString.call(actor));
     const problems = [];
 
     const spaces = [];
