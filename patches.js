@@ -328,6 +328,57 @@ export function setupOverrides() {
     });
 
     /**
+     * Overview drops of a tiled window onto another monitor. GNOME's
+     * Main.moveWindowToMonitorAndWorkspace moves the window to that monitor and
+     * changes its workspace once the window has entered it. But a tiled
+     * window's monitor is its space's, so PaperWM puts it back: its workspace
+     * never changes, and the handler waiting for it stays connected. Change the
+     * workspace only, and PaperWM places the window on the monitor showing it.
+     */
+    const tiledSpaceOf = metaWindow => {
+        const space = metaWindow && Tiling.spaces.spaceOfWindow(metaWindow);
+        return space?.indexOf(metaWindow) >= 0 ? space : null;
+    };
+    registerOverridePrototype(Workspace.Workspace, 'acceptDrop', function(source, ...args) {
+        const metaWindow = source.metaWindow;
+        const current = tiledSpaceOf(metaWindow);
+        if (!current || this._isMyWindow(metaWindow)) {
+            const saved = getSavedPrototype(Workspace.Workspace, 'acceptDrop');
+            return saved.call(this, source, ...args);
+        }
+
+        // A monitor's view of a workspace whose space is on another monitor is
+        // empty (see _isMyWindow above): the drop means this monitor's space.
+        // Decided by space, not get_monitor(): a window scrolled off its
+        // monitor's edge can be mostly on the next monitor.
+        let space = Tiling.spaces.spaceOf(
+            this.metaWorkspace ?? global.workspace_manager.get_active_workspace());
+        if (space?.monitor !== this._monitor)
+            space = Tiling.spaces.monitors.get(this._monitor);
+        if (!space || space === current)
+            return false;
+        metaWindow.change_workspace(space.workspace);
+        return true;
+    });
+    // Thumbnails (and the new-workspace gaps between them) name a workspace:
+    // run GNOME's drop as if the window were on the thumbnails' monitor, so
+    // that it changes the workspace only.
+    registerOverridePrototype(WorkspaceThumbnail.ThumbnailsBox, 'acceptDrop',
+        function(source, ...args) {
+            const saved = getSavedPrototype(WorkspaceThumbnail.ThumbnailsBox, 'acceptDrop');
+            const metaWindow = source.metaWindow;
+            if (!tiledSpaceOf(metaWindow))
+                return saved.call(this, source, ...args);
+
+            metaWindow.get_monitor = () => this._monitorIndex;
+            try {
+                return saved.call(this, source, ...args);
+            } finally {
+                delete metaWindow.get_monitor;
+            }
+        });
+
+    /**
      * Resolve issue where window that is set to minimise-on-close should be removed
      * from tiling (stick) before closing.  See https://github.com/paperwm/PaperWM/issues/608.
      */
