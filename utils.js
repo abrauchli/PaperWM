@@ -3,6 +3,7 @@ import Cogl from 'gi://Cogl';
 import GdkPixbuf from 'gi://GdkPixbuf';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 
@@ -716,9 +717,16 @@ export let Easer = {
             handlerIds.push([transition, id]);
         });
 
-        actorRemovedId = actor.connect('transition-removed', (_a, removed, finished) => {
-            settle(removed, finished);
-        });
+        // ClutterActor::transition-removed doesn't exist in older Clutter
+        // (GNOME 50's has none), and connecting it there throws. Without it,
+        // a running transition that is removed still emits 'stopped', which
+        // settles it; a delayed one removed before it started would stay
+        // pending until the actor is destroyed (no caller uses delays).
+        if (GObject.signal_lookup('transition-removed', Clutter.Actor.$gtype)) {
+            actorRemovedId = actor.connect('transition-removed', (_a, removed, finished) => {
+                settle(removed, finished);
+            });
+        }
         actorDestroyId = actor.connect('destroy', () => {
             if (pending.size === 0)
                 return;
