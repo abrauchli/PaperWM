@@ -81,6 +81,48 @@ class OverviewCloseTest(ShellTestCase):
         self.assertEqual(w['paperSpaces'], [0], 'activated window did not return to the tiling')
         self.shell.assert_sane(state)
 
+    # unstick() puts the window on the active workspace: switching workspaces in
+    # the overview moved the survivor there
+    def test_window_refusing_close_returns_to_its_workspace(self):
+        a = self.shell.open_window(args=('--on-close=ignore',))
+        self.shell.open_window()
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        self.assertTrue(self.shell.eval(DELETE_FROM_OVERVIEW % a), 'no overview preview found')
+        self.shell.eval('global.workspace_manager.get_workspace_by_index(1)'
+                        '.activate(global.get_current_time())')
+        self.shell.wait_until('global.workspace_manager.get_active_workspace_index() === 1')
+        self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertFalse(self.shell.eval(f'W({a}).is_on_all_workspaces()'),
+                         'window left stuck on all workspaces')
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertEqual((w['paperSpaces'], w['mutterWorkspace']), ([0], 0),
+                         'window not back in its own workspace')
+        self.shell.assert_sane(state)
+
+    # PaperWM disabled (lock screen) while the surviving window waits for the
+    # overview to hide: the pending unstick was dropped with the signals
+    def test_window_refusing_close_unstuck_when_disabled_in_overview(self):
+        a = self.shell.open_window(args=('--on-close=ignore',))
+        self.shell.open_window()
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        self.assertTrue(self.shell.eval(DELETE_FROM_OVERVIEW % a), 'no overview preview found')
+        self.shell.lock()
+        self.shell.unlock()
+        if self.shell.eval('Main.overview.visible'):
+            self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertTrue(self.shell.eval(f'W({a}) !== null'), 'window closed after all')
+        self.assertFalse(self.shell.eval(f'W({a}).is_on_all_workspaces()'),
+                         'window left stuck on all workspaces')
+        w = next(w for w in state['windows'] if w['id'] == a)
+        self.assertEqual(w['paperSpaces'], [0], 'window not tiled')
+        self.shell.assert_sane(state)
+
 
 class OverviewHiddenSpaceTest(ShellTestCase):
     """Two monitors: workspace 0 on monitor 0, 1 on monitor 1, the empty workspaces
