@@ -3,6 +3,7 @@
 //   W(id)                  MetaWindow by stable sequence (or null)
 //   pwtest.moveTo(x, y)    stepped pointer motion to stage coordinates
 //   pwtest.drag(id, x, y, superDrag)   Super+drag a window's center to (x, y)
+//   pwtest.dnd(x0, y0, x1, y1)  press at (x0, y0), move to (x1, y1), release
 //   pwtest.key(name, mods) press/release Clutter.KEY_<name> with modifier names
 //   pwtest.idle()          true when all queued input has been sent
 // Input goes through Clutter virtual devices, i.e. the same path as real devices
@@ -142,6 +143,16 @@
                 keyEvent('Super_L', false);
                 waitMods(Clutter.ModifierType.MOD4_MASK, false);
             }
+            return true;
+        },
+        // Plain press, move and release, e.g. GNOME's drag and drop in the overview
+        dnd(fromX, fromY, toX, toY) {
+            this.error = null;
+            moveTo(fromX, fromY);
+            button(true);
+            moveTo(toX, toY);
+            push(() => {}, 100); // let the drop target settle under the pointer
+            button(false);
             return true;
         },
         key(name, mods = []) {

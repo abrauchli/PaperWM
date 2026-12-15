@@ -80,11 +80,13 @@ class Shell:
 
     monitors: list of (width, height) static virtual monitors (left to right).
     settings: extra PaperWM GSettings {key: GVariant-text} on top of test defaults.
+    mutter: the same for org.gnome.mutter.
     """
 
-    def __init__(self, monitors=((2560, 1440), (1920, 1200)), settings=None):
+    def __init__(self, monitors=((2560, 1440), (1920, 1200)), settings=None, mutter=None):
         self.monitors = monitors
         self.settings = dict(settings or {})
+        self.mutter = dict(mutter or {})
         self.procs = []
         self.clients = []
         self.client_of = {}
@@ -139,6 +141,7 @@ class Shell:
             # Super is the drag modifier in tests; it must never open the overview
             '[org/gnome/mutter]',
             "overlay-key=''",
+            *[f'{k}={v}' for k, v in self.mutter.items()],
             '',
             # The virtual pointer starts at (0, 0): its first motion would hit the
             # top-left hot corner and open the overview
@@ -470,6 +473,12 @@ class Shell:
         self.wait_until('pwtest.idle() && !pwm.Tiling.inGrab', 15, msg='drag did not finish')
         self._check_input(f'drag of window {wid}')
 
+    def dnd(self, from_x, from_y, to_x, to_y):
+        """Press at (from_x, from_y), move to (to_x, to_y) and release, with real input."""
+        self.eval(f'pwtest.dnd({from_x}, {from_y}, {to_x}, {to_y})')
+        self.wait_until('pwtest.idle()', 15, msg='drag and drop did not finish')
+        self._check_input(f'drag and drop to {to_x},{to_y}')
+
     def key(self, keysym_name, mods=()):
         self.eval(f'pwtest.key({json.dumps(keysym_name)}, {json.dumps(list(mods))})')
         self.wait_until('pwtest.idle()', 5)
@@ -539,9 +548,10 @@ class ShellTestCase(unittest.TestCase):
 
     monitors = ((2560, 1440), (1920, 1200))
     settings = None
+    mutter = None
 
     def setUp(self):
-        self._cm = Shell(self.monitors, self.settings)
+        self._cm = Shell(self.monitors, self.settings, self.mutter)
         self.shell = self._cm.__enter__()
 
     def tearDown(self):
