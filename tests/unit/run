@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Unit tests for PaperWM's pure logic under Node (no GNOME Shell needed): runs on CI.
+#   tests/unit/run [node --test options, e.g. --test-name-pattern=spaceOfWindow]
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+exec node --import ./tests/unit/setup.mjs --test "$@" tests/unit/*.test.mjs

@@ -1,0 +1,7 @@
+{
+  "uuid": "pwtest@local",
+  "name": "PaperWM test hooks",
+  "description": "Test-only: enables Shell.Eval (unsafe mode) in the private headless test shell. Never install in a real session.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "session-modes": ["user", "unlock-dialog"]
+}
