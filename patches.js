@@ -26,6 +26,8 @@ import { Utils, Tiling, Scratch, Settings, OverviewLayout } from './imports.js';
  */
 
 let savedProps, signals;
+// windows closed from the overview waiting for it to hide: window -> restore()
+let pendingUnsticks;
 let gsettings, mutterSettings;
 let pillSwipeTimer;
 export function enable(extension) {
@@ -40,6 +42,7 @@ export function enable(extension) {
 
     mutterSettings = new Gio.Settings({ schema_id: 'org.gnome.mutter' });
     signals = new Utils.Signals();
+    pendingUnsticks = new Map();
     setupSwipeTrackers();
     setupOverrides();
     enableOverrides();
@@ -53,6 +56,10 @@ export function disable() {
     actions.forEach(a => global.stage.add_action(a));
     actions = null;
 
+    // disabled before the overview hid (e.g. the lock screen): restore now,
+    // the 'hidden' handlers go with the signals
+    pendingUnsticks.forEach(restore => restore());
+    pendingUnsticks = null;
     signals.destroy();
     signals = null;
 
@@ -148,8 +155,9 @@ export function enableOverride(obj, name) {
  * windows and unreachable.
  * @param {Meta.Window} metaWindow
  * @param {boolean} wasTiled whether the window was tiled before being stuck
+ * @param {Meta.Workspace} workspace the window's workspace before being stuck
  */
-function unstickIfNotClosed(metaWindow, wasTiled) {
+function unstickIfNotClosed(metaWindow, wasTiled, workspace) {
     // Minimize-on-close apps (#608) end up in the scratch layer: the stuck
     // window is no longer tiled when minimizeHandler runs, so record here that
     // it returns to the tiling when unminimized (possibly before the overview
@@ -161,16 +169,29 @@ function unstickIfNotClosed(metaWindow, wasTiled) {
     const cleanup = () => {
         signals.disconnect(metaWindow, unmanagedId);
         signals.disconnect(Main.overview, hiddenId);
+        pendingUnsticks.delete(metaWindow);
     };
-    unmanagedId = signals.connect(metaWindow, 'unmanaged', cleanup);
-    hiddenId = signals.connect(Main.overview, 'hidden', () => {
+    const restore = () => {
         cleanup();
         if (Scratch.isScratchWindow(metaWindow))
             return;
         delete metaWindow._tiled_on_minimize;
-        if (metaWindow.is_on_all_workspaces())
-            metaWindow.unstick();
-    });
+        if (!metaWindow.is_on_all_workspaces())
+            return;
+        // unstick() puts it on the active workspace, which may have changed
+        metaWindow.unstick();
+        const wm = global.workspace_manager;
+        for (let i = 0; i < wm.get_n_workspaces(); i++) {
+            if (wm.get_workspace_by_index(i) === workspace) {
+                if (metaWindow.get_workspace() !== workspace)
+                    metaWindow.change_workspace(workspace);
+                break;
+            }
+        }
+    };
+    pendingUnsticks.set(metaWindow, restore);
+    unmanagedId = signals.connect(metaWindow, 'unmanaged', cleanup);
+    hiddenId = signals.connect(Main.overview, 'hidden', restore);
 }
 
 /**
@@ -371,8 +392,9 @@ export function setupOverrides() {
         for (const window of windows.reverse()) {
             if (!window.is_on_all_workspaces()) {
                 const wasTiled = Tiling.isTiled(window);
+                const workspace = window.get_workspace();
                 window.stick();
-                unstickIfNotClosed(window, wasTiled);
+                unstickIfNotClosed(window, wasTiled, workspace);
             }
             window.delete(global.get_current_time());
         }
