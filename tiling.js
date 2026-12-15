@@ -3830,7 +3830,8 @@ const ATTACH_DELAY = 500 * 1000;
  * screen edge, see stack_margin), the panel followed it there and floated over
  * whatever was shown. Recognize such a panel by its behavior: it moves, right
  * after a tiled window of its space moved, to a spot flush against that
- * window's left or right edge. Picture-in-picture windows, sharing bars and
+ * window's left or right edge (or against the monitor's edge, when Mutter
+ * keeps it from going further). Picture-in-picture windows, sharing bars and
  * dialogs don't move with another window, and a window the user moves is
  * never taken for a panel, even if dropped flush against a window that just
  * moved. An attached panel is hidden while its window is out of view
@@ -3850,21 +3851,30 @@ export function trackAttached(metaWindow) {
         return;
 
     const f = metaWindow.get_frame_rect();
+    const near = (a, b) => Math.abs(a - b) <= ATTACH_TOLERANCE;
     const flush = w => {
         const p = w.get_frame_rect();
-        const near = (a, b) => Math.abs(a - b) <= ATTACH_TOLERANCE;
         return (near(f.x, p.x + p.width) || near(f.x + f.width, p.x)) &&
             f.y < p.y + p.height && p.y < f.y + f.height;
     };
+    // Mutter keeps the panel on screen: next to a window at (or parked
+    // beyond) the monitor's edge it ends up against that edge instead
+    const m = space.monitor;
+    const clamped = w => {
+        const p = w.get_frame_rect();
+        return f.y < p.y + p.height && p.y < f.y + f.height &&
+            ((near(f.x + f.width, m.x + m.width) && p.x + p.width + f.width > m.x + m.width) ||
+             (near(f.x, m.x) && p.x - f.width < m.x));
+    };
     const grabbed = floatingMoveGrab === metaWindow || (inGrab && inGrab.window === metaWindow);
     const followed = w => now - (w._paperwmMovedAt ?? 0) < ATTACH_DELAY;
-    const parent = !grabbed && space.getWindows().find(w => followed(w) && flush(w));
+    const moved = grabbed ? [] : space.getWindows().filter(followed);
+    const parent = moved.find(flush) ?? moved.find(clamped);
     const was = metaWindow._paperwmAttachedTo;
     if (parent)
         metaWindow._paperwmAttachedTo = parent;
-    // Mutter keeps the panel on screen: next to a window at (or parked beyond)
-    // the screen edge it can't sit flush. Detach only on a move that doesn't
-    // follow the window's, e.g. by the user.
+    // Detach only on a move that doesn't follow the window's, e.g. by the
+    // user: a clamped panel isn't flush either.
     else if (was && !flush(was) && (grabbed || !followed(was)))
         delete metaWindow._paperwmAttachedTo;
     if (metaWindow._paperwmAttachedTo !== was && !space._isAnimating)
