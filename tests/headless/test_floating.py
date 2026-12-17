@@ -14,7 +14,7 @@ def window(state, wid):
     return next(w for w in state['windows'] if w['id'] == wid)
 
 
-class FloatingTest(ShellTestCase):
+class FloatingBase(ShellTestCase):
     monitors = ((2560, 1440),)
 
     def work_area(self):
@@ -48,6 +48,9 @@ class FloatingTest(ShellTestCase):
             f'(() => {{ const f = W({wid}).get_frame_rect(), g = W({panel}).get_frame_rect();'
             f' return Math.abs(g.x - (f.x + f.width)) <= 4; }})()',
             5, msg='the app did not move its panel next to its window')
+
+
+class FloatingTest(FloatingBase):
 
     # A dialog of a tiled window scrolled out of view (Transmission's torrent
     # options after a magnet link): Mutter centered it on the parked frame, so
@@ -235,6 +238,29 @@ class FloatingTest(ShellTestCase):
                         'panel still hidden after its window came back into view')
         self.shell.assert_sane(state)
 
+class FloatingOpenLeftTest(FloatingBase):
+    """New windows open left of the focused one."""
+    settings = {'open-window-position': '1'}
+
+    # A panel the app showed after its window last moved isn't attached yet.
+    # If the window's next move parks it at the right edge, Mutter keeps the
+    # panel from sitting flush against it: it was never recognized and floated
+    # over the other windows.
+    def test_panel_first_seen_when_its_window_parks_at_the_right_edge(self):
+        a = self.shell.open_window(x11=True, width=600, script='companion.py')
+        panel = self.shell.find_window(f'{self.shell.title(a)}-panel')
+        self.wait_flush(a, panel)
+        # as if the app had shown the panel only now
+        self.shell.eval(f'delete W({panel})._paperwmAttachedTo; delete W({a})._paperwmMovedAt')
+
+        # opens left of `a`, too wide to leave it in view: parks it in one move
+        self.shell.open_window(width=2500)
+        state = self.shell.wait_settled()
+        self.assertGreater(window(state, a)['frame'][0], 2560 - 200, 'window not parked on the right')
+        self.assertEqual(window(state, panel)['attachedTo'], a, 'panel not attached')
+        self.assertFalse(window(state, panel)['actorVisible'],
+                         'panel shown over other windows while its window is parked on the right')
+        self.shell.assert_sane(state)
 
 if __name__ == '__main__':
     unittest.main()
