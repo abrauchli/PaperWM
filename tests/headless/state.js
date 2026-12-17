@@ -118,6 +118,7 @@
     });
 
     return JSON.stringify({
+        git: globalThis.pwm.GitVersion?.gitVersion ?? null,
         monitors: Main.layoutManager.monitors.map(m => ({
             index: m.index, rect: rect(m), scale: m.geometry_scale,
         })),
