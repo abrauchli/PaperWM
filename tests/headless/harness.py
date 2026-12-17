@@ -388,8 +388,11 @@ class Shell:
         return disp, auth
 
     def open_window(self, title=None, x11=False, width=600, height=400,
-                    script='client.py', args=()):
+                    script='client.py', args=(), tiled=True):
         """Start a test client window with a unique title; return its stable id once tiled.
+
+        `tiled=False`: once mapped instead (a dialog, or a window opened while
+        locked), without waiting for the layout to settle.
 
         `script` is the client in this directory (client.py, companion.py), `args`
         extra arguments after TITLE WIDTH HEIGHT. `self.client_of[id]` is its process.
@@ -411,13 +414,14 @@ class Shell:
         wid = self.wait_until(
             f"(()=>{{const w=global.get_window_actors().map(a=>a.meta_window)"
             f".find(w=>w.title==={json.dumps(title)});"
-            f"return w && pwm.Tiling.isTiled(w) && pwm.Tiling.spaces.spaceOfWindow(w).indexOf(w) !== -1 ? w.get_stable_sequence() : 0;}})()",
+            f"return w && (!{json.dumps(tiled)} || pwm.Tiling.isTiled(w) && pwm.Tiling.spaces.spaceOfWindow(w).indexOf(w) !== -1) ? w.get_stable_sequence() : 0;}})()",
             15, msg=f'window {title} did not map')
         actual_x11 = self.eval(f'W({wid}).get_client_type() === 1')
         if actual_x11 != x11:
             raise AssertionError(f'window {title}: expected x11={x11}, got x11={actual_x11}')
         self.client_of[wid] = p
-        self.wait_settled(quiet=0.5)
+        if tiled:
+            self.wait_settled(quiet=0.5)
         return wid
 
     def find_window(self, title, timeout=10):

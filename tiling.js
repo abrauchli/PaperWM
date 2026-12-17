@@ -2329,8 +2329,20 @@ border-radius: ${borderWidth}px;
                 Scratch.makeScratch(meta_window);
                 return;
             }
-            if (this.indexOf(meta_window) < 0 && add_filter(meta_window)) {
+            if (this.indexOf(meta_window) >= 0)
+                return;
+            if (add_filter(meta_window)) {
                 this.addWindow(meta_window, this.length);
+            } else if (isParentlessDialog(meta_window) &&
+                       this.addFloating(meta_window)) {
+                // A dialog of no window that opened while PaperWM was
+                // disabled (e.g. a password prompt on the lock screen) missed
+                // insertWindow, which keeps it above the tiling: without that
+                // it sinks below the next tiled window raised and stays
+                // there. Transient dialogs don't need it: Mutter keeps them
+                // above their parent. addFloating refuses sticky windows,
+                // which another space's init would then make scratch.
+                meta_window.make_above();
             }
         });
 
@@ -3621,6 +3633,18 @@ export function isTransient(metaWindow) {
     else {
         return false;
     }
+}
+
+/**
+ * A dialog-type window with no parent window (e.g. gnome-ssh-askpass, a modal
+ * dialog of no window).
+ * @param {Meta.Window} metaWindow
+ * @returns {boolean}
+ */
+function isParentlessDialog(metaWindow) {
+    return !isTransient(metaWindow) &&
+        (metaWindow.window_type === Meta.WindowType.DIALOG ||
+         metaWindow.window_type === Meta.WindowType.MODAL_DIALOG);
 }
 
 /**
