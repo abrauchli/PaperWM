@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Minimal normal top-level window for the headless tests (PaperWM floats dialogs).
 
-    client.py TITLE [WIDTH HEIGHT] [--dialog]
+    client.py TITLE [WIDTH HEIGHT] [--dialog] [--modal]
 
 --dialog: on SIGUSR1, open a dialog titled TITLE-dialog (500x400), transient for
 the main window.
+--modal: make the window itself a modal dialog of no window, as password
+prompts like gnome-ssh-askpass are.
 
 The backend (Wayland or X11) follows GDK_BACKEND set by the harness.
 """
@@ -17,6 +19,7 @@ from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 with_dialog = '--dialog' in sys.argv
+modal = '--modal' in sys.argv
 title = args[0]
 width, height = (int(args[1]), int(args[2])) if len(args) > 2 else (600, 400)
 
@@ -30,7 +33,7 @@ def open_dialog(win):
 
 
 def activate(app):
-    win = Gtk.ApplicationWindow(application=app, title=title)
+    win = Gtk.ApplicationWindow(application=app, title=title, modal=modal)
     win.set_default_size(width, height)
     win.set_child(Gtk.Label(label=title))
     win.present()
