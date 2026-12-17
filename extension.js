@@ -9,6 +9,7 @@ import {
     Utils, Settings, Gestures, Keybindings, LiveAltTab, Navigator,
     Stackoverlay, Scratch, Workspace, Tiling, Topbar, Patches, App, Grab
 } from './imports.js';
+import * as GitVersion from './gitversion.js';
 
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -55,7 +56,7 @@ export default class PaperWM extends Extension {
     #userStylesheet = null;
 
     enable() {
-        console.log(`#PaperWM enabled`);
+        console.log(`#PaperWM enabled: ${GitVersion.describe()}`);
         this.enableUserConfig();
         this.enableUserStylesheet();
 

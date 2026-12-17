@@ -13,6 +13,8 @@
     Promise.all([
         import(`${base}/tiling.js`).then(m => { globalThis.pwm.Tiling = m; }),
         import(`${base}/scratch.js`).then(m => { globalThis.pwm.Scratch = m; }),
+        // own branch only: absent before it and on PR branches
+        import(`${base}/gitversion.js`).then(m => { globalThis.pwm.GitVersion = m; }, () => {}),
     ]).catch(e => { globalThis.pwm.error = String(e); });
     return `loading from ${base}`;
 })();
