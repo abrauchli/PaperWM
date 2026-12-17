@@ -136,6 +136,11 @@ class FloatingTest(FloatingBase):
         a = self.shell.open_window(x11=True, width=1200, script='companion.py')
         panel = self.shell.find_window(f'{self.shell.title(a)}-panel')
         self.wait_flush(a, panel)
+        # the panel is attached when it follows a move of its window; the
+        # window's first placement may not count (Mutter 50.6 maps the panel
+        # first), so move the window
+        self.scroll_away(a)
+        self.wait_flush(a, panel)
         self.assertEqual(window(self.shell.wait_settled(), panel)['attachedTo'], a)
 
         self.shell.lock()
@@ -155,7 +160,6 @@ class FloatingTest(FloatingBase):
         a = self.shell.open_window(x11=True, width=600, script='companion.py')
         panel = self.shell.find_window(f'{self.shell.title(a)}-panel')
         self.wait_flush(a, panel)
-        self.assertEqual(window(self.shell.wait_settled(), panel)['attachedTo'], a)
         first = self.shell.open_window(width=1400)
         self.shell.open_window(width=1400)
         for _ in range(2):
