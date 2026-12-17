@@ -355,6 +355,11 @@ class NavigatorClass {
      * @param {Boolean} show
      */
     showTakeHint(show = true) {
+        // destroy() releases the hint before it emits 'destroy', whose
+        // handlers hide it: nothing left to hide
+        if (!this.takeHint)
+            return;
+
         if (show) {
             // set position on stage, take into account monitor
             const monitor = this.space.monitor;
