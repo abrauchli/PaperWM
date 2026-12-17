@@ -143,6 +143,26 @@ class MultiMonitorTest(ShellTestCase):
         self.assertGreaterEqual(w['frame'][0], m1[0], 'window not on monitor 1')
         self.shell.assert_sane(state)
 
+    # An overview drop onto another monitor also calls move_to_monitor()
+    # (Main.moveWindowToMonitorAndWorkspace): the Move to Monitor override must
+    # leave it alone, not activate the other monitor's space mid-overview
+    def test_overview_drop_to_other_monitor_does_not_switch_workspace(self):
+        a = self.shell.open_window()
+        self.shell.open_window()
+        self.shell.wait_settled()
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        self.shell.eval(f'Main.moveWindowToMonitorAndWorkspace(W({a}), 1, 2)')
+        self.shell.wait_settled()
+        self.assertEqual(self.shell.eval('global.workspace_manager.get_active_workspace_index()'),
+                         0, 'overview drop switched the active workspace')
+        self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertEqual(self.space_of_monitor(state, 1)['workspace'], 1,
+                         'overview drop changed the space monitor 1 shows')
+        self.shell.assert_sane(state)
+
     # clip, selection, position bar and position watcher with fullscreen (X11 path)
     def test_fullscreen_x11_on_second_monitor(self):
         a = self.shell.open_window(x11=True)
