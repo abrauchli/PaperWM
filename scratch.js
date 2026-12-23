@@ -130,9 +130,14 @@ export function makeScratch(metaWindow) {
             // ASSUMPTION: minimize animation is not disabled and not already done
             let actor = metaWindow.get_compositor_private();
             let signal = actor.connect('effects-completed', () => {
+                actor.disconnect(signal);
+                // Before mutter 48.4 (47.10), an app that minimizes and right
+                // away withdraws its window (minimize to tray) in the overview
+                // gets here from the destroy effect: moving it crashes (#608)
+                if (metaWindow._paperwmUnmanaging)
+                    return;
                 metaWindow.move_resize_frame(true, targetFrame.x, targetFrame.y,
                     targetFrame.width, targetFrame.height);
-                actor.disconnect(signal);
             });
         }
     }
