@@ -1,7 +1,9 @@
-"""Closing windows from the overview (WindowPreview._deleteAll)."""
+"""Closing windows from the overview (WindowPreview._deleteAll) and what
+PaperWM does when the overview hides."""
+import time
 import unittest
 
-from harness import ShellTestCase
+from harness import EXT_ACTIVE, PAPERWM_UUID, ShellTestCase
 
 # Press the close button of window `id`'s overview preview: call the preview's
 # _deleteAll(), which is what the button does.
@@ -134,6 +136,105 @@ class OverviewCloseTest(ShellTestCase):
         w = next(w for w in state['windows'] if w['id'] == a)
         self.assertEqual(w['paperSpaces'], [0], 'window not tiled')
         self.shell.assert_sane(state)
+
+
+class OverviewHiddenSpaceTest(ShellTestCase):
+    """Two monitors: workspace 0 on monitor 0, 1 on monitor 1, the empty workspaces
+    after them hidden behind monitor 0's space."""
+
+    def drag_to_monitor(self, wid, index):
+        x, y, w, h = self.shell.monitor(index)['rect']
+        self.shell.drag(wid, x + w // 2, y + h // 2)
+        self.shell.wait_settled()
+
+    def stuck_spaces(self):
+        """Spaces on a monitor left in an animation (startAnimate without moveDone):
+        clips removed and their background tracked as chrome."""
+        return self.shell.eval('''[...pwm.Tiling.spaces.monitors.values()]
+            .filter(s => s._isAnimating ||
+                Main.layoutManager._trackedActors.some(a => a.actor === s.background))
+            .map(s => s.workspace.index())''')
+
+    # closing the overview only finished the active space's animation
+    def test_overview_finishes_every_monitor(self):
+        self.shell.open_window()
+        b = self.shell.open_window()
+        self.drag_to_monitor(b, 1)
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertEqual(self.stuck_spaces(), [], 'spaces left animating after the overview')
+        self.shell.assert_sane(state)
+
+    # the pointer moved to another monitor in the overview: hiding activates
+    # that monitor's space, and the previously active one must still finish
+    def test_overview_finishes_active_space_when_pointer_moved(self):
+        self.shell.open_window()
+        b = self.shell.open_window()
+        self.drag_to_monitor(b, 1)
+        m0 = self.shell.monitor(0)['rect']
+        self.shell.pointer_to(m0[0] + m0[2] // 2, m0[1] + m0[3] // 2)
+        self.shell.wait_settled()
+        self.assertEqual(self.shell.eval('global.workspace_manager.get_active_workspace_index()'), 0)
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        m1 = self.shell.monitor(1)['rect']
+        self.shell.pointer_to(m1[0] + m1[2] // 2, m1[1] + m1[3] // 2)
+        self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertEqual(self.stuck_spaces(), [], 'spaces left animating after the overview')
+        self.shell.assert_sane(state)
+
+    def right_overlay_target(self):
+        return self.shell.eval('Main.layoutManager.primaryMonitor.clickOverlay.right.target'
+                               '?.get_stable_sequence() ?? null')
+
+    # finishing a hidden space's animation reset the click overlays of the monitor
+    # it shares with the visible space
+    def test_hidden_space_keeps_visible_space_overlays(self):
+        a = self.shell.open_window(width=1600)
+        b = self.shell.open_window(width=1600)
+        self.shell.eval(f'Main.activateWindow(W({a}))')
+        self.shell.wait_settled()
+        self.assertEqual(self.right_overlay_target(), b, 'no right overlay target to start with')
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        self.shell.eval('Main.overview.hide()')
+        self.shell.wait_until('!Main.overview.visible && !Main.overview.animationInProgress')
+        state = self.shell.wait_settled()
+        self.assertEqual(self.right_overlay_target(), b,
+                         'visible space lost its right click overlay target')
+        self.shell.assert_sane(state)
+
+    def js_errors(self):
+        log = (self.shell.root / 'shell.log').read_text(errors='replace')
+        return [line for line in log.splitlines() if 'JS ERROR' in line]
+
+    # the spaces finish their overview animation on idle: PaperWM disabled in
+    # between (the lock screen hides the overview) left them a destroyed space
+    def test_disable_right_after_overview_hides(self):
+        self.shell.open_window()
+        self.shell.eval('Main.overview.show()')
+        self.shell.wait_until('Main.overview.visible && !Main.overview.animationInProgress')
+        before = self.js_errors()
+        # connected after PaperWM's own handlers: runs after they queued their work
+        self.shell.eval('''(() => {
+            const id = Main.overview.connect('hidden', () => {
+                Main.overview.disconnect(id);
+                Main.sessionMode.pushMode('unlock-dialog');
+            });
+            Main.overview.hide();
+            return true;
+        })()''')
+        self.shell.wait_until("Main.sessionMode.currentMode === 'unlock-dialog'")
+        self.shell.wait_until(f"Main.extensionManager.lookup('{PAPERWM_UUID}').state !== {EXT_ACTIVE}")
+        time.sleep(1)
+        self.assertEqual(self.js_errors()[len(before):], [], 'errors after PaperWM was disabled')
+        self.shell.unlock()
+        self.shell.assert_sane()
 
 
 if __name__ == '__main__':

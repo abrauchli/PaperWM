@@ -429,6 +429,11 @@ export class Space extends Array {
             }
 
             Utils.later_add(Meta.LaterType.IDLE, () => {
+                // destroyed meanwhile (the lock screen hides the overview)
+                if (!space?.cloneContainer)
+                    return;
+                // 'showing' started an animation on the other monitors too
+                spaces.monitors.forEach(s => s !== space && s.moveDone());
                 space.moveDone(() => {
                     ensureViewport(display.focus_window, this, {
                         moveto: true,
